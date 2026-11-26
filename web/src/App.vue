@@ -38,7 +38,22 @@ const recentFiles=computed(()=>libraryItems.value.slice(0,6))
 const filteredLibrary=computed(()=>libraryItems.value.filter(x=>(!librarySearch.value||x.name.toLowerCase().includes(librarySearch.value.toLowerCase()))&&(libraryFilter.value==='all'||libraryFilter.value===x.origin||libraryFilter.value===x.fileType)))
 const memories=ref([]),memorySearch=ref(''),memoryModal=ref(false),editingMemoryId=ref(null),memoryDraft=reactive({title:'',content:'',category:'个人偏好'})
 const filteredMemories=computed(()=>memories.value.filter(x=>(x.title+x.content+x.category).toLowerCase().includes(memorySearch.value.toLowerCase())))
-const contextSettings=reactive({contextMessages:100,maxContextChars:80000}),settingsTab=ref('models')
+const contextSettings=reactive({contextMessages:100,maxContextChars:80000}),settingsTab=ref('models')\n
+const desktopSettings=reactive({fontSize:15,uiScale:100,density:'comfortable',theme:'system',windowPreset:'auto',rememberWindowSize:true,closeToTray:true,startOnLogin:false,workspacePath:''})
+const desktopPaths=ref({})
+const computerSettings=reactive({enabled:false,screenCaptureEnabled:false,inputControlEnabled:false,approvalMode:'ask',available:false,screenWidth:0,screenHeight:0,platform:''})
+const computerModal=ref(false),computerApproval=ref(null),computerPermissionSaving=ref(false)
+const settingsSections=[
+ {id:'models',label:'模型与 API',desc:'服务商、密钥与模型参数',icon:Cpu},
+ {id:'appearance',label:'外观与窗口',desc:'字体、缩放、主题与窗口',icon:Monitor},
+ {id:'computer',label:'本地电脑权限',desc:'屏幕、鼠标、键盘授权',icon:ShieldCheck},
+ {id:'context',label:'上下文与记忆',desc:'上下文预算与长期记忆',icon:Database},
+ {id:'workspace',label:'数据与文件',desc:'本地数据、日志与存储位置',icon:FolderOpen},
+ {id:'extensions',label:'扩展与连接器',desc:'技能、专家与 MCP 工具',icon:Puzzle},
+ {id:'security',label:'安全与隐私',desc:'密钥、权限与本地服务',icon:ShieldCheck},
+ {id:'about',label:'关于与更新',desc:'版本、运行环境与帮助',icon:Settings2}
+]
+
 const modelModal=ref(false),editingModelId=ref(null),testingModelId=ref(null),modelOptions=ref([]),modelDiscovering=ref(false),providerSearch=ref(''),showAdvanced=ref(false)
 const modelDraft=reactive({name:'默认模型',provider:'OpenAI 兼容接口',baseUrl:'https://api.openai.com/v1',model:'gpt-4o-mini',apiKey:'',temperature:0.7,maxTokens:4096,enabled:true})
 const shownProviders=computed(()=>providers.filter(x=>(x.name+x.group+x.desc).toLowerCase().includes(providerSearch.value.toLowerCase())))
@@ -73,7 +88,7 @@ async function sendMessage(){
   const response=await fetch('/api/v1/chat/stream',{method:'POST',signal:abortChat.signal,headers:{'Content-Type':'application/json','Accept':'text/event-stream'},body:JSON.stringify({agentId:selectedAgent.value.id,conversationId:conversationId.value,message:text,skillIds:selectedSkillIds.value,expertIds:selectedExpertIds.value,modelId:chosenModelId.value,attachmentIds:attachedIds.value,mode:workMode.value})})
   if(!response.ok){const e=await response.json().catch(()=>({}));throw new Error(e.message||('请求失败（'+response.status+'）'))}
   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer=''
-  const handleBlock=block=>{let eventName='message';const lines=[];block.split(/\r?\n/).forEach(line=>{if(line.startsWith('event:'))eventName=line.slice(6).trim();if(line.startsWith('data:'))lines.push(line.slice(5).trimStart())});const data=lines.join('\n');if(!data)return;if(eventName==='meta')conversationId.value=JSON.parse(data).conversationId;else if(eventName==='delta'){assistant.content+=data;scrollChat()}else if(eventName==='error')throw new Error(JSON.parse(data).message||'模型调用失败');else if(eventName==='done'){const result=JSON.parse(data);conversationId.value=result.conversationId;if(!assistant.content&&result.message)assistant.content=result.message}}
+  const handleBlock=block=>{let eventName='message';const lines=[];block.split(/\r?\n/).forEach(line=>{if(line.startsWith('event:'))eventName=line.slice(6).trim();if(line.startsWith('data:'))lines.push(line.slice(5).trimStart())});const data=lines.join('\n');if(!data)return;if(eventName==='meta')conversationId.value=JSON.parse(data).conversationId;else if(eventName==='delta'){assistant.content+=data;scrollChat()}else if(eventName==='computer_approval'){computerApproval.value=JSON.parse(data)}else if(eventName==='computer_action'){const action=JSON.parse(data);if(action.status==='blocked')notify(action.message||'电脑操作被阻止')}else if(eventName==='error')throw new Error(JSON.parse(data).message||'模型调用失败');else if(eventName==='done'){const result=JSON.parse(data);conversationId.value=result.conversationId;if(!assistant.content&&result.message)assistant.content=result.message}}
   while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let boundary;while((boundary=buffer.indexOf('\n\n'))>=0){const block=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);handleBlock(block)}}
   if(buffer.trim())handleBlock(buffer);if(!assistant.content)assistant.content='模型没有返回文本内容。';await loadConversations()
  }catch(e){if(e.name==='AbortError'){assistant.content+='\n[已停止接收]'}else{assistant.content=assistant.content||('请求失败：'+e.message);notify(e.message)}}finally{abortChat=null;chatLoading.value=false;await scrollChat()}
@@ -93,7 +108,60 @@ function createMemory(){editingMemoryId.value=null;Object.assign(memoryDraft,{ti
 function editMemory(item){editingMemoryId.value=item.id;Object.assign(memoryDraft,{title:item.title,content:item.content,category:item.category});memoryModal.value=true}
 async function saveMemory(){try{await api(editingMemoryId.value?'/api/v1/memories/'+editingMemoryId.value:'/api/v1/memories',{method:editingMemoryId.value?'PUT':'POST',body:JSON.stringify({...memoryDraft,source:'手动保存'})});memoryModal.value=false;await loadMemories();notify('记忆已保存')}catch(e){notify(e.message)}}
 async function deleteMemory(item){if(!confirm('确定删除这条长期记忆？'))return;try{await api('/api/v1/memories/'+item.id,{method:'DELETE'});await loadMemories()}catch(e){notify(e.message)}}
-async function loadContextSettings(){try{Object.assign(contextSettings,await api('/api/v1/settings/context'))}catch(e){notify(e.message)}}
+
+function applyAppearance(){
+ document.documentElement.style.setProperty('--font-size-base',desktopSettings.fontSize+'px')
+ document.body.style.zoom=(desktopSettings.uiScale/100).toString()
+ document.body.dataset.theme=desktopSettings.theme==='system'?'light':desktopSettings.theme
+ document.body.dataset.density=desktopSettings.density
+}
+async function loadDesktopSettings(){
+ try{
+  if(window.aibotDesktop?.getSettings)Object.assign(desktopSettings,await window.aibotDesktop.getSettings())
+  if(window.aibotDesktop?.getPaths)desktopPaths.value=await window.aibotDesktop.getPaths()
+  applyAppearance()
+ }catch(e){console.warn('读取桌面设置失败',e)}
+}
+async function saveDesktopSettings(){
+ try{
+  if(!window.aibotDesktop){notify('桌面设置接口不可用');return}
+  await window.aibotDesktop.saveSettings({...desktopSettings})
+  await window.aibotDesktop.setWindowPreset(desktopSettings.windowPreset)
+  applyAppearance()
+  desktopPaths.value=await window.aibotDesktop.getPaths()
+  notify('桌面设置已保存')
+ }catch(e){notify('保存桌面设置失败：'+e.message)}
+}
+async function chooseWorkspace(){
+ try{const value=await window.aibotDesktop?.chooseWorkspace();if(value){desktopSettings.workspacePath=value;desktopPaths.value=await window.aibotDesktop.getPaths();notify('工作目录已保存')}}catch(e){notify(e.message)}
+}
+async function openDataFolder(){try{const error=await window.aibotDesktop?.openDataFolder();if(error)notify(error)}catch(e){notify(e.message)}}
+async function openLogsFolder(){try{const error=await window.aibotDesktop?.openLogsFolder();if(error)notify(e.message)}catch(e){notify(e.message)}}
+async function loadComputerSettings(){
+ try{Object.assign(computerSettings,await api('/api/v1/computer'))}catch(e){notify('读取电脑权限失败：'+e.message)}
+}
+async function saveComputerSettings(){
+ if(computerPermissionSaving.value)return
+ computerPermissionSaving.value=true
+ try{
+  if(!computerSettings.enabled){computerSettings.screenCaptureEnabled=false;computerSettings.inputControlEnabled=false}
+  Object.assign(computerSettings,await api('/api/v1/computer',{method:'PUT',body:JSON.stringify({
+   enabled:computerSettings.enabled,
+   screenCaptureEnabled:computerSettings.screenCaptureEnabled,
+   inputControlEnabled:computerSettings.inputControlEnabled,
+   approvalMode:computerSettings.approvalMode
+  })}))
+  computerModal.value=false
+  notify(computerSettings.enabled?'本地电脑权限已更新':'本地电脑控制已关闭')
+ }catch(e){notify(e.message)}finally{computerPermissionSaving.value=false}
+}
+async function respondComputerApproval(decision){
+ const pending=computerApproval.value
+ if(!pending)return
+ try{await api('/api/v1/computer/approvals/'+pending.id,{method:'POST',body:JSON.stringify({decision})});computerApproval.value=null}
+ catch(e){notify(e.message)}
+}
+\nasync function loadContextSettings(){try{Object.assign(contextSettings,await api('/api/v1/settings/context'))}catch(e){notify(e.message)}}
 async function saveContextSettings(){try{Object.assign(contextSettings,await api('/api/v1/settings/context',{method:'PUT',body:JSON.stringify(contextSettings)}));notify('上下文设置已保存')}catch(e){notify(e.message)}}
 function resetModelDraft(model=null){editingModelId.value=model?.id||null;modelOptions.value=[];showAdvanced.value=!!model;Object.assign(modelDraft,{name:model?.name||'默认模型',provider:model?.provider||'OpenAI 兼容接口',baseUrl:model?.baseUrl||'https://api.openai.com/v1',model:model?.model||'gpt-4o-mini',apiKey:'',temperature:model?.temperature??0.7,maxTokens:model?.maxTokens??4096,enabled:model?.enabled??true});modelModal.value=true}
 function applyProvider(p){resetModelDraft();Object.assign(modelDraft,{name:p.name,provider:p.name,baseUrl:p.url,model:p.model||''})}
@@ -132,7 +200,7 @@ async function discoverMcp(item){mcpBusy.value=item.id;try{const r=await api('/a
 async function callMcp(item,tool){const key=item.id+'/'+tool.name;if(!item.builtin&&!confirm('将参数发送给外部 MCP 工具「'+tool.name+'」并执行？请确认权限和影响。'))return;try{const args=JSON.parse(toolInputs[key]||'{}');mcpBusy.value=item.id;const r=await api('/api/v1/mcp/'+item.id+'/call',{method:'POST',body:JSON.stringify({name:tool.name,arguments:args})});toolOutputs[key]=JSON.stringify(r,null,2);notify(r.isError?'工具返回错误':'工具执行完成')}catch(e){notify(e.message)}finally{mcpBusy.value=''}}
 async function deleteMcp(item){if(!confirm('确定删除连接器「'+item.name+'」？'))return;try{await api('/api/v1/mcp/'+item.id,{method:'DELETE'});await refreshExtensions()}catch(e){notify(e.message)}}
 function handleTrayNavigation(event){if(event.detail==='settings')go('settings')}
-onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500);loadFeatured();loadAll();loadLibrary();loadMemories();loadContextSettings();refreshExtensions();window.addEventListener('aibot:navigate',handleTrayNavigation)})
+onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500);loadFeatured();loadAll();loadLibrary();loadMemories();loadContextSettings();refreshExtensions();loadDesktopSettings();loadComputerSettings();window.addEventListener('aibot:navigate',handleTrayNavigation)})
 </script>
 <template>
 <div class="app-shell">
