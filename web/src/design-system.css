@@ -360,3 +360,66 @@ body[data-theme="dark"] .toast-message{background:var(--surface);border-color:va
 body[data-theme="dark"] .empty-state h3,body[data-theme="dark"] .memory-card h3,body[data-theme="dark"] .extension-card h3{color:#dce6f5}
 body[data-theme="dark"] .empty-state p,body[data-theme="dark"] .memory-card p,body[data-theme="dark"] .extension-card p{color:#a4b2c6}
 body[data-theme="dark"] .context-panel-head .app-icon-button{color:#b6c5d9}
+
+/* V0.7.1 visual correction */
+:root{--font-size-base:16px;--radius-sm:6px;--radius-md:8px;--radius-lg:10px;--radius-window:12px}
+html,body,#app{background:transparent}
+body{font-size:16px;line-height:1.55}
+#app{padding:6px;overflow:hidden}
+.app-shell{width:100%;height:100%;min-width:0;min-height:0;border:1px solid #dfe4eb;border-radius:var(--radius-window);overflow:hidden;background:var(--bg);box-shadow:0 2px 10px rgba(22,35,54,.045)}
+.sidebar{padding-top:16px}
+.brand{padding-bottom:14px}
+.brand-text strong{font-size:18px}
+.brand-text span{font-size:13px}
+.nav-caption,.history-title{font-size:14px}
+.nav-caption{padding-top:10px;padding-bottom:5px}
+.nav-item{font-size:15px;min-height:42px}
+.history-row{font-size:14px;min-height:36px}
+.local-note{font-size:13px}
+.topbar{height:62px;flex-basis:62px;padding-left:22px;padding-right:22px}
+.topbar-title h1{font-size:19px;font-weight:700}
+.topbar-status,.topbar-model{font-size:13px;min-height:32px}
+.page-content{padding:22px 26px 28px}
+.home-stage{width:min(100%,1120px);gap:28px;padding-top:36px;padding-bottom:38px}
+.home-intro{align-items:center}
+.hero-copy h1{font-size:30px;line-height:1.3;font-weight:750;letter-spacing:-.6px}
+.hero-copy p{display:none}
+.mode-switch{width:220px;flex-basis:220px;border-radius:8px}
+.mode-switch button{font-size:15px;border-radius:6px;min-height:38px}
+.unified-composer{padding:19px 20px 16px;border-radius:10px;box-shadow:0 4px 16px rgba(30,48,72,.045)}
+.composer-topline{padding-bottom:12px}
+.composer-topline strong{font-size:16px}
+.composer-model{font-size:13px}
+.unified-composer textarea{font-size:16px;min-height:112px;line-height:1.65}
+.unified-tools .toolbar-button,.local-chip{font-size:14px}
+.unified-submit select,.unified-actions select{font-size:14px;height:36px}
+.unified-submit .send-button{font-size:14px;min-height:36px}
+.home-section-title h2{font-size:18px;font-weight:700}
+.quick-start-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.quick-start-item{min-height:64px;padding:11px 12px;border-radius:8px}
+.quick-start-item strong{font-size:15px}
+.quick-start-item small{display:none}
+.context-panel-head h2{font-size:17px}
+.context-section-head strong{font-size:14px}
+.context-section-head>span,.context-link{font-size:13px}
+.context-value-row strong{font-size:14px}
+.context-value-row small{font-size:13px}
+.context-list-item,.context-empty,.context-action,.context-footnote,.permission-line strong{font-size:13px}
+.settings-nav button strong{font-size:14px}
+.settings-nav button small{font-size:13px}
+.settings-section-head h3,.settings-section>h3{font-size:19px}
+.settings-section-head p,.settings-section>p{font-size:14px}
+.settings-card h4{font-size:15px}
+.setting-control,.setting-check,.setting-row,.setting-row strong{font-size:14px}
+.settings-hint{font-size:13px}
+.primary-button,.secondary-button,.send-button,.text-button{font-size:14px}
+.content-panel h3,.panel-heading h3{font-size:17px}
+.extension-card h3,.memory-card h3{font-size:16px}
+.extension-card p,.memory-card p,.search-box input,.library-row{font-size:14px}
+.chat-heading strong{font-size:16px}
+.chat-heading span,.composer-footer span{font-size:13px}
+.message-content{font-size:15px}
+body[data-density="compact"] .nav-item{font-size:14px}
+body[data-theme="dark"] .app-shell{border-color:#344256;box-shadow:0 2px 14px rgba(0,0,0,.22)}
+@media(max-width:820px){#app{padding:4px}.app-shell{border-radius:10px}.hero-copy h1{font-size:26px}.quick-start-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){#app{padding:3px}.app-shell{border-radius:8px}.home-stage{padding:20px 14px}.hero-copy h1{font-size:23px}}
