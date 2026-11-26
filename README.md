@@ -1,38 +1,29 @@
 # AIBOT Agent
 
-AIBOT Agent 是面向个人与企业工作场景的智能体运行与协作平台。它不只是模型聊天界面，而是逐步构建智能体、模型、工具、任务、记忆、权限和执行记录的一体化运行环境。
+AIBOT Agent 是面向个人与企业工作场景的本地智能体工作台。当前发布 **V0.5.0 预览版**，优先完善 Windows 桌面体验、模型接入、资料管理、扩展安装和可恢复的本地任务执行。
 
-当前版本：**V0.2.0 开发中**。本版本优先交付 Windows 桌面入口、中文控制台、模型配置、智能体管理和流式对话。任务引擎、MCP、Skills 与本地执行节点仍按路线图推进，不将规划功能描述为已完成。
+## V0.5.0 已纳入版本的能力
 
-## V0.2.0 当前功能
+- Windows x64 桌面客户端，内置 Java 25 运行环境；关闭窗口默认收纳到系统托盘，可从托盘重新打开或明确退出。
+- 中文工作台与对话界面，模型服务商配置集中在系统设置中，支持 OpenAI 兼容接口和连接测试。
+- 本地会话、模型配置、记忆、资料库与扩展数据持久化保存。
+- 专家、技能与连接器扩展管理；技能包可从开源来源下载并安装，支持本地扩展管理。
+- 资料库展示上传文件和任务生成的文本产物。
+- 工作模式可创建本地后台任务；支持单次、每小时、每天、每周调度、暂停和立即执行。
+- 任务调用已配置模型生成文本结果，并把 Markdown 产物写入资料库；异常退出的运行记录会标记为中断，用户可手动重新执行。
+- 模型 API 密钥在本地加密保存；桌面服务默认只监听本机回环地址。
 
-- 中文工作台与桌面端交互界面。
-- 模型配置的新增、编辑、删除和连接测试。
-- OpenAI 兼容 Chat Completions 接口。
-- 智能体角色、职责、系统指令和默认模型配置。
-- 基于 SSE 的模型流式对话。
-- 本地 SQLite 数据存储，会话历史可持续保存。
-- API 密钥使用 AES-GCM 加密后保存。
-- Electron Windows x64 安装包，内置 Java 运行环境。
+## 当前边界
 
-## 技术栈
+V0.5.0 的后台任务目前是模型驱动的文本任务，不等同于完整的电脑使用 Agent。它不会在后台自动控制浏览器、Office、邮件或任意第三方桌面软件，也不会执行任意下载脚本。多智能体自主组队、通用 MCP 客户端运行时、技能沙箱、音视频生成和企业级组织治理仍需后续版本实现。不要将路线图中的目标视为已交付能力。
 
-| 层次 | 技术 |
-|---|---|
-| 后端 | Java 25、Spring Boot 4.2.0 |
-| AI 集成边界 | Spring AI 2.1.0 |
-| 前端 | Vue 3、Vite |
-| 桌面容器 | Electron |
-| 本地数据 | SQLite |
-| 构建 | Maven、npm、GitHub Actions |
+定时任务依赖 AIBOT Agent 本机进程运行；电脑关机或应用完全退出期间不会执行。应用重新启动后会将上次遗留的 RUNNING 记录标记为中断，不会擅自重复执行可能产生副作用的任务。
 
-本地桌面版本采用 SQLite，安装后不要求用户安装 MySQL、Redis、Docker、Java 或 Node.js。后续服务端部署再提供 MySQL 等企业级持久化适配。
+## Windows 安装
 
-## Windows 安装包
+从 GitHub Releases 下载 `AIBOT-Agent-Setup-0.5.0-x64.exe`。安装包内置 Java 运行环境，无需另行安装 Java、Node.js、Maven、MySQL 或 Docker。首次启动后，在系统设置中配置模型服务商、API 地址、模型名称和密钥。
 
-每次向 `develop` 或 `feature/v0.2-desktop-ui` 推送代码，GitHub Actions 会尝试构建 Windows x64 NSIS 安装包。成功后可在对应工作流的 Artifacts 下载 `AIBOT-Agent-Windows-x64`。
-
-安装后双击桌面快捷方式启动。卸载默认保留用户数据。
+应用数据保存在当前 Windows 用户的应用数据目录；卸载默认不删除用户数据。升级前仍建议备份整个 AIBOT Agent 数据目录。
 
 ## 本地开发
 
@@ -43,33 +34,18 @@ cd web
 npm install
 npm run build
 cd ..
-mvn -B clean verify
+mvn --batch-mode clean verify
 mvn -pl aibot-agent-server -am spring-boot:run
 ```
 
-前端开发模式：
+桌面端开发和打包说明见 [desktop/README.md](desktop/README.md)。
 
-```bash
-cd web
-npm run dev
-```
+## 技术结构
 
-开发服务器通过 Vite 代理访问本地 Spring Boot API。
+- `aibot-agent-kernel`：任务契约、领域标识和状态定义。
+- `aibot-agent-spring-ai`：模型与 AI 集成边界。
+- `aibot-agent-server`：本地 API、模型配置、扩展、记忆、资料库和任务调度。
+- `web`：Vue 3 中文桌面工作台。
+- `desktop`：Electron Windows 启动器、系统托盘和 NSIS 安装程序。
 
-## 数据与安全
-
-桌面版数据默认保存在当前 Windows 用户的 Electron 应用数据目录下，包括 SQLite 数据库、AES 密钥和运行日志。请在备份时同时备份数据库与密钥文件。API 密钥不会通过模型配置查询接口返回。
-
-桌面服务仅监听本机回环地址，不作为局域网服务开放。执行外部模型请求时，数据会按所配置的模型服务商接口发送。
-
-## 项目结构
-
-- `aibot-agent-kernel`：领域标识、任务契约和状态定义。
-- `aibot-agent-spring-ai`：Spring AI 模型与 MCP 集成适配边界。
-- `aibot-agent-server`：本地 API、模型配置、智能体管理、对话和数据持久化。
-- `web`：中文 Vue 控制台。
-- `desktop`：Windows 桌面启动器与安装包配置。
-
-## 路线图
-
-见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+产品版本与 Maven 内部模块版本独立管理；运行状态接口返回桌面产品版本。

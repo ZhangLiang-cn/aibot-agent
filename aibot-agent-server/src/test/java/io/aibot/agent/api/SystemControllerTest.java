@@ -11,7 +11,7 @@ class SystemControllerTest {
     void exposesSystemStatus() {
         var response = controller.status();
         assertEquals("AIBOT Agent", response.product());
-        assertEquals("0.4.0", response.version());
+        assertEquals("0.5.0", response.version());
         assertEquals("运行正常", response.status());
         assertTrue(response.javaVersion() >= 25);
     }
