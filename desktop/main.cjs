@@ -255,6 +255,36 @@ function appIconPath() {
   return app.isPackaged ? resourcePath('aibot.ico') : resourcePath('assets', 'aibot-app-icon.ico')
 }
 
+function requestQuit() {
+  if (isQuitting || exitDialogOpen) return
+  const settings = readDesktopSettings()
+  if (!settings.confirmBeforeQuit) {
+    isQuitting = true
+    app.quit()
+    return
+  }
+  exitDialogOpen = true
+  const options = {
+    type: 'question',
+    title: '退出 AIBOT Agent',
+    message: '确定完全退出 AIBOT Agent？',
+    detail: '退出后，本地任务调度和电脑控制服务也会停止。',
+    buttons: ['退出程序', '继续使用'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true
+  }
+  const owner = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() ? mainWindow : null
+  const prompt = owner ? dialog.showMessageBox(owner, options) : dialog.showMessageBox(options)
+  prompt.then(({ response }) => {
+    exitDialogOpen = false
+    if (response === 0) {
+      isQuitting = true
+      app.quit()
+    }
+  }).catch(() => { exitDialogOpen = false })
+}
+
 function createTray() {
   if (tray) return
   const iconPath = appIconPath()
@@ -267,7 +297,7 @@ function createTray() {
     { label: '打开 AIBOT Agent', click: showWindow },
     { label: '设置', click: openSettingsFromTray },
     { type: 'separator' },
-    { label: '退出 AIBOT Agent', click: () => { isQuitting = true; app.quit() } }
+    { label: '退出 AIBOT Agent', click: requestQuit }
   ]))
   tray.on('click', showWindow)
   tray.on('double-click', showWindow)
@@ -308,24 +338,7 @@ function createWindow() {
     }
     if (settings.confirmBeforeQuit) {
       event.preventDefault()
-      if (exitDialogOpen) return
-      exitDialogOpen = true
-      dialog.showMessageBox(mainWindow, {
-        type: 'question',
-        title: '退出 AIBOT Agent',
-        message: '确定完全退出 AIBOT Agent？',
-        detail: '退出后，本地任务调度和电脑控制服务也会停止。',
-        buttons: ['退出程序', '继续使用'],
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true
-      }).then(({ response }) => {
-        exitDialogOpen = false
-        if (response === 0) {
-          isQuitting = true
-          app.quit()
-        }
-      }).catch(() => { exitDialogOpen = false })
+      requestQuit()
       return
     }
     isQuitting = true
