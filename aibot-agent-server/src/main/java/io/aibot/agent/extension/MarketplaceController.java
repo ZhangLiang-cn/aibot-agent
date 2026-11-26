@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -27,6 +28,14 @@ public class MarketplaceController {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String,String>> marketplaceError(ResponseStatusException error){
         return ResponseEntity.status(error.getStatusCode()).body(Map.of("message",Objects.toString(error.getReason(),"商店请求失败")));
+    }
+    @GetMapping("/skills/featured") public List<Map<String,String>> featured(){
+        return List.of(
+            Map.of("id","anthropics/skills/skills/docx/SKILL.md","name","Word 文档处理","description","创建、编辑与排版 Word 文档","source","anthropics/skills"),
+            Map.of("id","anthropics/skills/skills/xlsx/SKILL.md","name","Excel 表格处理","description","电子表格与数据分析","source","anthropics/skills"),
+            Map.of("id","anthropics/skills/skills/pdf/SKILL.md","name","PDF 文档处理","description","PDF 提取、合并与处理","source","anthropics/skills"),
+            Map.of("id","anthropics/skills/skills/pptx/SKILL.md","name","PPT 演示文稿","description","演示文稿制作与编辑","source","anthropics/skills"),
+            Map.of("id","vercel-labs/skills/skills/find-skills/SKILL.md","name","技能发现","description","发现社区技能","source","vercel-labs/skills"));
     }
     @GetMapping("/skills/search") public Map<String,Object> searchSkills(@RequestParam(defaultValue="") String q){
         if(q.trim().length()<2)throw bad("搜索词至少需要 2 个字符");
@@ -48,6 +57,7 @@ public class MarketplaceController {
         }
         return Map.of("items",items,"repository",repo.fullName(),"branch",repo.branch());
     }
+    @Transactional
     @PostMapping("/skills/install") public Map<String,Object> installSkill(@RequestBody Map<String,String> body){
         String id=body.getOrDefault("id","").trim();
         int first=id.indexOf('/'),second=first<0?-1:id.indexOf('/',first+1);
@@ -56,15 +66,20 @@ public class MarketplaceController {
         validateRepoPath(fullName,path);
         String origin="GitHub:"+id;
         var existing=jdbc.query("SELECT id,name FROM extensions WHERE kind='skill' AND source=?",(rs,row)->Map.of("id",rs.getString(1),"name",rs.getString(2)),origin);
-        if(!existing.isEmpty())return Map.of("installed",true,"alreadyInstalled",true,"id",existing.getFirst().get("id"),"name",existing.getFirst().get("name"));
         Repo repo=repo(fullName);
-        String instructions=getRepoText(repo,path);
+        String commit=getJson("https://api.github.com/repos/"+repo.fullName()+"/commits/"+enc(repo.branch()),true).path("sha").asString("");
+        SkillArchive.Result archive;
+        try{archive=SkillArchive.download(http,repo.fullName(),commit,path);}
+        catch(ResponseStatusException ex){throw ex;}
+        catch(Exception ex){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"完整技能包下载失败（"+ex.getClass().getSimpleName()+"），请检查 GitHub 下载地址或系统代理");}
+        String instructions=archive.instructions();
         if(instructions.isBlank()||instructions.length()>100000)throw bad("SKILL.md 为空或超过 100 KB");
         String name=frontmatter(instructions,"name",path.substring(path.lastIndexOf('/')+1));
         String description=frontmatter(instructions,"description","来自 GitHub 的开源技能");
-        String dbId=UUID.randomUUID().toString();
-        jdbc.update("INSERT INTO extensions(id,kind,name,description,instructions,source) VALUES(?,?,?,?,?,?)",dbId,"skill",name,description,instructions,origin);
-        return Map.of("installed",true,"id",dbId,"name",name,"source",fullName,"notice","仅安装 SKILL.md 文本；仓库中的脚本、依赖和可执行文件不会下载或运行。");
+        String dbId=existing.isEmpty()?UUID.randomUUID().toString():String.valueOf(existing.getFirst().get("id"));
+        jdbc.update("INSERT INTO extensions(id,kind,name,description,instructions,source) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,instructions=excluded.instructions",dbId,"skill",name,description,instructions,origin);
+        jdbc.update("INSERT INTO extension_packages(extension_id,commit_sha,sha256,file_count,archive) VALUES(?,?,?,?,?) ON CONFLICT(extension_id) DO UPDATE SET commit_sha=excluded.commit_sha,sha256=excluded.sha256,file_count=excluded.file_count,archive=excluded.archive",dbId,commit,archive.sha256(),archive.files(),archive.zip());
+        return Map.of("installed",true,"id",dbId,"name",name,"source",fullName,"commit",commit,"files",archive.files(),"sha256",archive.sha256(),"notice","完整技能目录已保存。脚本不会自动运行，运行环境尚需授权与配置。");
     }
 
     @GetMapping("/experts/search") public Map<String,Object> searchExperts(@RequestParam(defaultValue="") String q){

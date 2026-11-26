@@ -8,6 +8,9 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.JsonNode;
 
@@ -39,7 +42,7 @@ public class ExtensionController {
         seed("expert-editor","expert","文档编辑","写作与审校","你是专业文档编辑，确保逻辑、事实与文体匹配。");
         seed("expert-researcher","expert","研究助理","研究设计与资料","你是研究助理，关注证据质量及不确定性。");
         seed("expert-qa","expert","质量工程师","测试与缺陷管理","你是质量工程师，重视可复现性、风险分级与回归。");
-        return jdbc.queryForList("SELECT * FROM extensions ORDER BY kind,source,name");
+        return jdbc.queryForList("SELECT e.*,p.commit_sha,p.sha256,p.file_count FROM extensions e LEFT JOIN extension_packages p ON e.id=p.extension_id ORDER BY e.kind,e.source,e.name");
     }
     @PostMapping("/import") public Map<String,Object> upload(@RequestParam("file") MultipartFile file,@RequestParam("kind") String kind){
         if(!Set.of("skill","expert").contains(kind))throw bad("不支持的扩展类型");
@@ -71,8 +74,15 @@ public class ExtensionController {
             return Map.of("id",id,"name",name);
         }catch(ResponseStatusException ex){throw ex;}catch(Exception ex){throw bad("ZIP 文件解析失败，请检查格式");}
     }
+    @GetMapping("/{id}/package") public ResponseEntity<byte[]> downloadPackage(@PathVariable String id){
+        var rows=jdbc.query("SELECT archive FROM extension_packages WHERE extension_id=?",(rs,row)->rs.getBytes(1),id);
+        if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"该扩展没有完整包");
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM).header("Content-Disposition","attachment; filename=\"skill-"+id+".zip\"").header("X-Content-Type-Options","nosniff").body(rows.getFirst());
+    }
+    @Transactional
     @DeleteMapping("/{id}") public Map<String,Boolean> delete(@PathVariable String id){
         if(jdbc.update("DELETE FROM extensions WHERE id=? AND (source='本地导入' OR source LIKE 'GitHub:%' OR source LIKE 'GitHub Expert:%' OR source LIKE 'skills.sh:%')",id)==0)throw bad("只能卸载本地导入或从商店安装的扩展");
+        jdbc.update("DELETE FROM extension_packages WHERE extension_id=?",id);
         return Map.of("success",true);
     }
     static Map<String,String> readZip(InputStream input)throws IOException{
