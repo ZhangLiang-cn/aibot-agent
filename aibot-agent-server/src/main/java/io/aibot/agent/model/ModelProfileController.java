@@ -40,6 +40,18 @@ public class ModelProfileController {
         return Map.of("success", true);
     }
 
+    public record DiscoveryRequest(String id,String baseUrl,String apiKey){}
+    @PostMapping("/discover")
+    public Map<String,Object> discover(@RequestBody DiscoveryRequest request){
+        String key=request.apiKey();
+        if((key==null||key.isBlank())&&request.id()!=null&&!request.id().isBlank()){
+            ModelProfile existing=service.get(request.id());
+            // Stored credentials must not be forwarded to a changed endpoint.
+            if(!existing.baseUrl().equals(request.baseUrl()))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"地址已变化，请重新填写 API 密钥");
+            key=existing.apiKey();
+        }
+        return Map.of("models",connectionTester.discover(request.baseUrl(),key));
+    }
     @PostMapping("/{id}/test")
     public Map<String, Object> test(@PathVariable String id) { return connectionTester.test(service.get(id)); }
 }

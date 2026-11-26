@@ -47,6 +47,7 @@ async function callMcp(item,tool){
 }
 async function deleteMcp(item){if(!confirm('删除连接器「'+item.name+'」？'))return;try{await api('/api/v1/mcp/'+item.id,{method:'DELETE'});await refreshExtensions()}catch(e){notify(e.message)}}
 function applyProvider(p){resetModelDraft();Object.assign(modelDraft,{name:p.name,provider:p.name,baseUrl:p.url,model:p.model});showAdvanced.value=false}
+const modelOptions=ref([]), modelDiscovering=ref(false)
 const modelModal = ref(false)
 const agentModal = ref(false)
 const editingModelId = ref(null)
@@ -192,6 +193,7 @@ async function sendMessage() {
 }
 async function loadConversations() { conversations.value = await api('/api/v1/conversations?limit=30') }
 function resetModelDraft(model = null) {
+  modelOptions.value=[]
   showAdvanced.value = !!model
   editingModelId.value = model?.id || null
   Object.assign(modelDraft, {
@@ -201,6 +203,12 @@ function resetModelDraft(model = null) {
     enabled: model?.enabled ?? true
   })
   modelModal.value = true
+}
+async function fetchProviderModels(){
+  if(!modelDraft.baseUrl){notify('请先填写 API 地址');return}
+  modelDiscovering.value=true
+  try{const result=await api('/api/v1/models/discover',{method:'POST',body:JSON.stringify({baseUrl:modelDraft.baseUrl,apiKey:modelDraft.apiKey,id:editingModelId.value})});modelOptions.value=result.models||[];if(!modelDraft.model&&modelOptions.value.length)modelDraft.model=modelOptions.value[0];notify(modelOptions.value.length?'获取到 '+modelOptions.value.length+' 个模型':'厂商未返回模型，请手动填写')}
+  catch(e){notify(e.message)}finally{modelDiscovering.value=false}
 }
 async function saveModel() {
   try {
@@ -396,7 +404,7 @@ onMounted(() => {loadAll();refreshExtensions()})
       <form class="modal-form" @submit.prevent="saveModel">
         <label>模型厂商<select v-model="modelDraft.provider" @change="applyProvider(providers.find(p=>p.name===modelDraft.provider)||{name:modelDraft.provider,url:'',model:''})" :disabled="!!editingModelId"><option v-for="p in providers" :key="p.name">{{p.name}}</option><option>OpenAI 兼容接口</option><option>自定义模型服务</option></select></label>
 <label>API 密钥<input v-model="modelDraft.apiKey" type="password" :placeholder="editingModelId?'留空保留原密钥':'粘贴厂商 API Key（本地模型可留空）'" :required="!editingModelId && !['Ollama','LM Studio'].includes(modelDraft.provider)" autocomplete="new-password"/></label>
-<label>模型名称<input v-model="modelDraft.model" required placeholder="模型 ID，可按厂商实际权限修改"/></label>
+<label>模型名称<input v-model="modelDraft.model" list="provider-model-options" required placeholder="模型 ID，可按厂商实际权限修改"/><datalist id="provider-model-options"><option v-for="id in modelOptions" :key="id" :value="id"></option></datalist></label><button type="button" class="secondary-button" :disabled="modelDiscovering" @click="fetchProviderModels">{{modelDiscovering?'获取中…':'获取厂商可用模型列表'}}</button>
 <button type="button" class="text-button" @click="showAdvanced=!showAdvanced">{{showAdvanced?'收起高级配置':'高级配置 · API 地址、参数'}}</button>
 <div v-show="showAdvanced || !modelDraft.baseUrl" class="advanced-fields"><label>配置名称<input v-model="modelDraft.name" required/></label><label>API 地址<input v-model="modelDraft.baseUrl" required placeholder="https://api.openai.com/v1"/></label><div class="form-two"><label>温度<input v-model.number="modelDraft.temperature" type="number" min="0" max="2" step="0.1"/></label><label>最大输出长度<input v-model.number="modelDraft.maxTokens" type="number" min="1" max="131072"/></label></div></div>
 <label class="checkbox-label"><input v-model="modelDraft.enabled" type="checkbox" /> 启用此模型配置</label>

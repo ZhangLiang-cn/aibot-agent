@@ -110,5 +110,33 @@ export const providers = [
     "url": "http://127.0.0.1:1234/v1/chat/completions",
     "model": "",
     "desc": "需先启动模型服务"
+  },
+  {
+    "name": "腾讯混元",
+    "group": "国内",
+    "url": "https://tokenhub.tencentmaas.com/v1/chat/completions",
+    "model": "hy4-flash",
+    "desc": "腾讯云 TokenHub"
+  },
+  {
+    "name": "百度千帆",
+    "group": "国内",
+    "url": "https://qianfan.baidubce.com/v2/chat/completions",
+    "model": "ernie-4.5-21b-a3b",
+    "desc": "百度智能云"
+  },
+  {
+    "name": "阶跃星辰",
+    "group": "国内",
+    "url": "https://api.stepfun.com/v1/chat/completions",
+    "model": "",
+    "desc": "Step 开放平台"
+  },
+  {
+    "name": "小米 MiMo",
+    "group": "国内",
+    "url": "https://api.xiaomimimo.com/v1/chat/completions",
+    "model": "mimo-v2.5-pro",
+    "desc": "MiMo 开放平台"
   }
 ]
