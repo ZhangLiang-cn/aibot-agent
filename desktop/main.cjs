@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog } = require('electron')
+const { app, BrowserWindow, dialog, Menu, Tray, nativeImage } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -9,18 +9,14 @@ let mainWindow = null
 let backendProcess = null
 let backendLog = null
 let isQuitting = false
+let tray = null
 
 app.setName('AIBOT Agent')
 app.setAppUserModelId('com.aibot.agent')
 const hasLock = app.requestSingleInstanceLock()
 if (!hasLock) app.quit()
 
-app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.focus()
-  }
-})
+app.on('second-instance', showWindow)
 
 function resourcePath(...parts) {
   return app.isPackaged
@@ -104,6 +100,43 @@ async function waitForBackend() {
   throw new Error(`等待本地服务启动超时。 ${lastError?.message || ''} 请查看 logs/backend.log。`)
 }
 
+function showWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow()
+    return
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+function openSettingsFromTray() {
+  showWindow()
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.executeJavaScript(
+      "window.dispatchEvent(new CustomEvent('aibot:navigate', { detail: 'settings' }))"
+    ).catch(() => {})
+  }
+}
+
+function createTray() {
+  if (tray) return
+  const iconPath = resourcePath('aibot-tray.png')
+  const icon = fs.existsSync(iconPath)
+    ? nativeImage.createFromPath(iconPath)
+    : nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAIUlEQVQ4T2NkYGD4z0AEYBxVSFUBCjAqQ0YwGg0AAE0AAf3f3n0AAAAASUVORK5CYII=')
+  tray = new Tray(icon)
+  tray.setToolTip('AIBOT Agent')
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '打开 AIBOT Agent', click: showWindow },
+    { label: '设置', click: openSettingsFromTray },
+    { type: 'separator' },
+    { label: '退出 AIBOT Agent', click: () => { isQuitting = true; app.quit() } }
+  ]))
+  tray.on('click', showWindow)
+  tray.on('double-click', showWindow)
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -122,6 +155,12 @@ function createWindow() {
   })
 
   mainWindow.once('ready-to-show', () => mainWindow.show())
+  mainWindow.on('close', event => {
+    if (!isQuitting) {
+      event.preventDefault()
+      mainWindow.hide()
+    }
+  })
   mainWindow.on('closed', () => { mainWindow = null })
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   mainWindow.loadURL(BASE_URL)
@@ -129,6 +168,7 @@ function createWindow() {
 
 app.whenReady().then(async () => {
   try {
+    createTray()
     if (process.env.AIBOT_DEV_SERVER === '1' && !app.isPackaged) {
       createWindow()
       mainWindow.loadURL('http://127.0.0.1:5173')
@@ -143,8 +183,12 @@ app.whenReady().then(async () => {
   }
 })
 
+app.on('activate', showWindow)
+
 app.on('before-quit', () => {
   isQuitting = true
+  tray?.destroy()
+  tray = null
   if (backendProcess && !backendProcess.killed) {
     backendProcess.kill()
   }
@@ -152,5 +196,5 @@ app.on('before-quit', () => {
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+  // The process remains alive in the Windows notification area until the user exits explicitly.
 })

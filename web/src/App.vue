@@ -107,6 +107,7 @@ async function loadAll() {
     notify(error.message || '暂时无法连接本地服务')
   } finally { loading.value = false }
 }
+function handleTrayNavigation(event){if(event.detail==='settings')go('settings')}
 function go(page) { activePage.value = page; mobileMenu.value = false }
 function startChat(agentId = selectedAgentId.value) {
   if (!agents.value.length) { go('agents'); notify('先创建一个智能体，再开始对话'); return }
@@ -269,7 +270,7 @@ function formatTime(value) {
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
-onMounted(() => {loadAll();refreshExtensions()})
+onMounted(() => {loadAll();refreshExtensions();window.addEventListener('aibot:navigate',handleTrayNavigation)})
 </script>
 
 <template>

@@ -1,6 +1,6 @@
 # AIBOT Agent Windows 桌面端
 
-Windows 桌面启动器使用 Electron 承载本地 Web 控制台，并在后台启动内置 Java 服务端。
+Windows 桌面客户端使用 Electron 原生窗口承载本地控制台，并在后台启动内置 Java 服务端。窗口关闭默认隐藏到系统托盘；托盘菜单可打开、进入设置或明确退出。
 
 ## 本地开发
 
