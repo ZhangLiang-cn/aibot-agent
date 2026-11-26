@@ -47,7 +47,7 @@ public class ModelConnectionTester {
         }
     }
 
-    static URI chatEndpoint(String baseUrl) {
+    public static URI chatEndpoint(String baseUrl) {
         String normalized = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
         if (normalized.endsWith("/chat/completions")) return URI.create(normalized);
         if (normalized.endsWith("/v1")) return URI.create(normalized + "/chat/completions");
