@@ -11,6 +11,7 @@ let backendLog = null
 let isQuitting = false
 let tray = null
 let windowSaveTimer = null
+let exitDialogOpen = false
 
 
 function settingsFile() {
@@ -23,6 +24,11 @@ function readDesktopSettings() {
     uiScale: 100,
     density: 'comfortable',
     theme: 'system',
+    fontFamily: 'system',
+    highContrast: false,
+    reduceMotion: false,
+    defaultPage: 'home',
+    confirmBeforeQuit: true,
     windowPreset: 'auto',
     rememberWindowSize: true,
     closeToTray: true,
@@ -39,7 +45,7 @@ function readDesktopSettings() {
 
 function writeDesktopSettings(patch) {
   const current = readDesktopSettings()
-  const allowed = ['fontSize', 'uiScale', 'density', 'theme', 'windowPreset', 'rememberWindowSize', 'closeToTray', 'startOnLogin', 'workspacePath', 'windowBounds']
+  const allowed = ['fontSize', 'uiScale', 'density', 'theme', 'fontFamily', 'highContrast', 'reduceMotion', 'defaultPage', 'confirmBeforeQuit', 'windowPreset', 'rememberWindowSize', 'closeToTray', 'startOnLogin', 'workspacePath', 'windowBounds']
   for (const key of allowed) {
     if (Object.prototype.hasOwnProperty.call(patch || {}, key)) current[key] = patch[key]
   }
@@ -47,6 +53,11 @@ function writeDesktopSettings(patch) {
   current.uiScale = Math.max(80, Math.min(120, Number(current.uiScale) || 100))
   if (!['compact', 'comfortable'].includes(current.density)) current.density = 'comfortable'
   if (!['system', 'light', 'dark'].includes(current.theme)) current.theme = 'system'
+  if (!['system', 'microsoft', 'segoe'].includes(current.fontFamily)) current.fontFamily = 'system'
+  if (!['home', 'chat', 'tools', 'tasks', 'library', 'memory'].includes(current.defaultPage)) current.defaultPage = 'home'
+  current.highContrast = !!current.highContrast
+  current.reduceMotion = !!current.reduceMotion
+  current.confirmBeforeQuit = current.confirmBeforeQuit !== false
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
   fs.writeFileSync(settingsFile(), JSON.stringify(current, null, 2), 'utf8')
   app.setLoginItemSettings({ openAtLogin: !!current.startOnLogin })
@@ -61,15 +72,19 @@ function initialWindowBounds() {
     height: Math.min(920, Math.round(area.height * 0.90))
   }
   let bounds = { ...defaults }
+  const presets = {
+    '1024x768': [1024, 768],
+    '1280x800': [1280, 800],
+    '1440x900': [1440, 900],
+    '1600x900': [1600, 900]
+  }
   if (settings.rememberWindowSize && settings.windowBounds && settings.windowPreset === 'auto') {
     bounds = { ...bounds, ...settings.windowBounds }
-  } else if (settings.windowPreset === '1280x800') {
-    bounds = { width: Math.min(1280, area.width), height: Math.min(800, area.height) }
-  } else if (settings.windowPreset === '1440x900') {
-    bounds = { width: Math.min(1440, area.width), height: Math.min(900, area.height) }
+  } else if (presets[settings.windowPreset]) {
+    bounds = { width: Math.min(presets[settings.windowPreset][0], area.width), height: Math.min(presets[settings.windowPreset][1], area.height) }
   }
-  const minWidth = Math.min(820, area.width)
-  const minHeight = Math.min(580, area.height)
+  const minWidth = Math.min(760, area.width)
+  const minHeight = Math.min(520, area.height)
   bounds.width = Math.max(minWidth, Math.min(area.width, Math.round(bounds.width)))
   bounds.height = Math.max(minHeight, Math.min(area.height, Math.round(bounds.height)))
   bounds.x = Math.max(area.x, Math.min(area.x + area.width - bounds.width, Math.round(bounds.x ?? area.x + (area.width - bounds.width) / 2)))
@@ -93,9 +108,17 @@ function setWindowPreset(preset) {
   } else {
     if (mainWindow.isMaximized()) mainWindow.unmaximize()
     const area = screen.getPrimaryDisplay().workArea
-    const sizes = preset === '1280x800' ? [1280, 800] : preset === '1440x900' ? [1440, 900] : [Math.min(1440, Math.round(area.width * 0.92)), Math.min(920, Math.round(area.height * 0.90))]
-    const width = Math.max(Math.min(820, area.width), Math.min(area.width, sizes[0]))
-    const height = Math.max(Math.min(580, area.height), Math.min(area.height, sizes[1]))
+    const presets = {
+      '1024x768': [1024, 768],
+      '1280x800': [1280, 800],
+      '1440x900': [1440, 900],
+      '1600x900': [1600, 900]
+    }
+    const sizes = presets[preset] || [Math.min(1440, Math.round(area.width * 0.92)), Math.min(920, Math.round(area.height * 0.90))]
+    const minWidth = Math.min(760, area.width)
+    const minHeight = Math.min(520, area.height)
+    const width = Math.max(minWidth, Math.min(area.width, sizes[0]))
+    const height = Math.max(minHeight, Math.min(area.height, sizes[1]))
     mainWindow.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 2), width, height })
   }
   return settings
@@ -254,8 +277,8 @@ function createWindow() {
   const bounds = initialWindowBounds()
   mainWindow = new BrowserWindow({
     ...bounds,
-    minWidth: Math.min(820, screen.getPrimaryDisplay().workArea.width),
-    minHeight: Math.min(580, screen.getPrimaryDisplay().workArea.height),
+    minWidth: Math.min(760, screen.getPrimaryDisplay().workArea.width),
+    minHeight: Math.min(520, screen.getPrimaryDisplay().workArea.height),
     show: false,
     title: 'AIBOT Agent',
     icon: appIconPath(),
@@ -276,13 +299,37 @@ function createWindow() {
   mainWindow.on('resize', () => { clearTimeout(windowSaveTimer); windowSaveTimer = setTimeout(saveWindowBounds, 350) })
   mainWindow.on('move', () => { clearTimeout(windowSaveTimer); windowSaveTimer = setTimeout(saveWindowBounds, 350) })
   mainWindow.on('close', event => {
-    if (!isQuitting && readDesktopSettings().closeToTray) {
+    if (isQuitting) return
+    const settings = readDesktopSettings()
+    if (settings.closeToTray) {
       event.preventDefault()
       mainWindow.hide()
-    } else if (!isQuitting) {
-      isQuitting = true
-      app.quit()
+      return
     }
+    if (settings.confirmBeforeQuit) {
+      event.preventDefault()
+      if (exitDialogOpen) return
+      exitDialogOpen = true
+      dialog.showMessageBox(mainWindow, {
+        type: 'question',
+        title: '退出 AIBOT Agent',
+        message: '确定完全退出 AIBOT Agent？',
+        detail: '退出后，本地任务调度和电脑控制服务也会停止。',
+        buttons: ['退出程序', '继续使用'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true
+      }).then(({ response }) => {
+        exitDialogOpen = false
+        if (response === 0) {
+          isQuitting = true
+          app.quit()
+        }
+      }).catch(() => { exitDialogOpen = false })
+      return
+    }
+    isQuitting = true
+    app.quit()
   })
   mainWindow.on('closed', () => { mainWindow = null })
   mainWindow.webContents.setWindowOpenHandler(({url}) => {
