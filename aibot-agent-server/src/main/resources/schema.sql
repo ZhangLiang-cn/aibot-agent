@@ -24,3 +24,19 @@ CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation ON chat_messages(conve
 
 CREATE TABLE IF NOT EXISTS extensions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, instructions TEXT NOT NULL, source TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mcp_connections (id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, secret TEXT NOT NULL DEFAULT '');
+
+CREATE TABLE IF NOT EXISTS library_files (
+  id TEXT PRIMARY KEY, original_name TEXT NOT NULL, stored_name TEXT NOT NULL UNIQUE,
+  mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, origin TEXT NOT NULL DEFAULT 'input',
+  extracted_text TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_library_created_at ON library_files(created_at DESC);
+CREATE TABLE IF NOT EXISTS memories (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL, category TEXT NOT NULL DEFAULT '个人记忆',
+  source TEXT NOT NULL DEFAULT '手动保存', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_memories_updated_at ON memories(updated_at DESC);
+CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT OR IGNORE INTO app_settings(key,value) VALUES('context_messages','100');
+INSERT OR IGNORE INTO app_settings(key,value) VALUES('max_context_chars','80000');
