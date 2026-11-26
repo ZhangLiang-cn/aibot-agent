@@ -60,6 +60,9 @@ function writeDesktopSettings(patch) {
   if (!['home', 'chat', 'tools', 'tasks', 'library', 'memory'].includes(current.defaultPage)) current.defaultPage = 'home'
   current.highContrast = !!current.highContrast
   current.reduceMotion = !!current.reduceMotion
+  current.notificationsEnabled = current.notificationsEnabled !== false
+  current.taskNotifications = current.taskNotifications !== false
+  current.errorNotifications = current.errorNotifications !== false
   current.confirmBeforeQuit = current.confirmBeforeQuit !== false
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
   fs.writeFileSync(settingsFile(), JSON.stringify(current, null, 2), 'utf8')

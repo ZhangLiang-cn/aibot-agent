@@ -68,11 +68,16 @@ async function main() {
       await page.screenshot({ path: path.join(outputDir, `home-${suffix}.png`) })
       const home = await inspectLayout(page, 'home', item.width)
 
-      await page.locator('.sidebar-toggle').click()
-      if (!(await page.locator('.app-shell').evaluate(el => el.classList.contains('sidebar-collapsed')))) {
-        throw new Error(`sidebar collapse did not apply at ${suffix}`)
+      const autoCollapsed = item.width <= 1180
+      if (autoCollapsed) {
+        await page.waitForFunction(() => document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed'))
+      } else {
+        await page.locator('.sidebar-toggle').click()
+        if (!(await page.locator('.app-shell').evaluate(el => el.classList.contains('sidebar-collapsed')))) {
+          throw new Error(`sidebar collapse did not apply at ${suffix}`)
+        }
+        await page.locator('.sidebar-toggle').click()
       }
-      await page.locator('.sidebar-toggle').click()
 
       await page.locator('.context-panel-toggle').click()
       await page.waitForSelector('.context-panel', { timeout: 8000 })
@@ -114,6 +119,12 @@ async function main() {
       const themeSelect = page.locator('.settings-section select').nth(1)
       await themeSelect.selectOption('dark')
       await page.waitForFunction(() => document.body.dataset.theme === 'dark')
+      await page.screenshot({ path: path.join(outputDir, `settings-dark-${suffix}.png`) })
+      await page.locator('.context-panel-toggle').click()
+      await page.waitForSelector('.context-panel', { timeout: 8000 })
+      await page.screenshot({ path: path.join(outputDir, `context-dark-${suffix}.png`) })
+      const darkContext = await inspectLayout(page, 'dark context panel', item.width)
+      await page.locator('.context-panel-close').click()
       await themeSelect.selectOption('light')
       await page.waitForFunction(() => document.body.dataset.theme === 'light')
 
@@ -127,6 +138,7 @@ async function main() {
         fontScaleAfter: fontAfter,
         notificationSettingsVisible: true,
         themeToggle: 'passed',
+        darkContext,
         result: 'passed'
       })
       await context.close()

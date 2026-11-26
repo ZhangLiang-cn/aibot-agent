@@ -5,7 +5,7 @@ import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ArrowDownToLine, ArrowRight, Brain, Layers, Monitor, Network, CalendarClock, BarChart3, FilePlus2, Zap, BookOpen, ChevronDown, Square, Paperclip, Check, CircleCheck, Cpu, Database, Download, Eye, FileText, Film, FolderOpen, Image as ImageIcon, LayoutDashboard, Link2, LoaderCircle, MessageSquare, Plus, Puzzle, RefreshCw, Search, Send, Settings2, ShieldCheck, Trash2, Upload, Users, X, Bell, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-vue-next'
 const activePage=ref('home'),models=ref([]),agents=ref([]),assistantAgentId=ref(''),selectedAgentId=ref(''),conversations=ref([]),messages=ref([]),conversationId=ref(null)
 const status=ref({status:'正在连接',version:'0.4.0',javaVersion:'—'}),loading=ref(true),chatLoading=ref(false),chatInput=ref(''),chatScroll=ref(null),toast=ref('')
-const sidebarCollapsed=ref(false),contextPanelOpen=ref(false)
+const sidebarCollapsed=ref(false),contextPanelOpen=ref(false),narrowLayout=ref(false)
 let toastTimer
 let abortChat=null
 const workMode=ref('chat'),chosenModelId=ref(''),attachedIds=ref([]),marketError=ref(''),capabilityPicker=ref(false),homeInput=ref(null)
@@ -258,10 +258,17 @@ async function discoverMcp(item){mcpBusy.value=item.id;try{const r=await api('/a
 async function callMcp(item,tool){const key=item.id+'/'+tool.name;if(!item.builtin&&!confirm('将参数发送给外部 MCP 工具「'+tool.name+'」并执行？请确认权限和影响。'))return;try{const args=JSON.parse(toolInputs[key]||'{}');mcpBusy.value=item.id;const r=await api('/api/v1/mcp/'+item.id+'/call',{method:'POST',body:JSON.stringify({name:tool.name,arguments:args})});toolOutputs[key]=JSON.stringify(r,null,2);notify(r.isError?'工具返回错误':'工具执行完成')}catch(e){notify(e.message)}finally{mcpBusy.value=''}}
 async function deleteMcp(item){if(!confirm('确定删除连接器「'+item.name+'」？'))return;try{await api('/api/v1/mcp/'+item.id,{method:'DELETE'});await refreshExtensions()}catch(e){notify(e.message)}}
 function handleTrayNavigation(event){if(event.detail==='settings')go('settings')}
-onMounted(()=>{setInterval(()=>loadTasks(true),15000);loadTasks(true);loadFeatured();loadAll();loadLibrary();loadMemories();loadContextSettings();refreshExtensions();loadDesktopSettings();loadComputerSettings();window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener('change',applyAppearance);window.addEventListener('aibot:navigate',handleTrayNavigation)})
+onMounted(()=>{
+ const narrowNavQuery=window.matchMedia?.('(max-width: 1180px)')
+ if(narrowNavQuery){narrowLayout.value=narrowNavQuery.matches;narrowNavQuery.addEventListener('change',event=>{narrowLayout.value=event.matches})}
+ setInterval(()=>loadTasks(true),15000)
+ loadTasks(true);loadFeatured();loadAll();loadLibrary();loadMemories();loadContextSettings();refreshExtensions();loadDesktopSettings();loadComputerSettings()
+ window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener('change',applyAppearance)
+ window.addEventListener('aibot:navigate',handleTrayNavigation)
+})
 </script>
 <template>
-<div class="app-shell" :class="{'sidebar-collapsed':sidebarCollapsed}">
+<div class="app-shell" :class="{'sidebar-collapsed':sidebarCollapsed||narrowLayout}">
  <aside class="sidebar">
   <div class="brand">
    <div class="brand-mark"><img src="/aibot-logo.svg" alt="AIBOT"/></div>
@@ -288,8 +295,8 @@ onMounted(()=>{setInterval(()=>loadTasks(true),15000);loadTasks(true);loadFeatur
  <main class="main-area">
   <header class="topbar">
    <div class="topbar-leading">
-    <AppIconButton label="折叠或展开主导航" class="sidebar-toggle" @click="sidebarCollapsed=!sidebarCollapsed">
-     <PanelLeftOpen v-if="sidebarCollapsed" :size="18"/><PanelLeftClose v-else :size="18"/>
+    <AppIconButton :label="narrowLayout?'窄窗口下导航自动收起':sidebarCollapsed?'展开主导航':'折叠主导航'" class="sidebar-toggle" :disabled="narrowLayout" @click="sidebarCollapsed=!sidebarCollapsed">
+     <PanelLeftOpen v-if="sidebarCollapsed||narrowLayout" :size="18"/><PanelLeftClose v-else :size="18"/>
     </AppIconButton>
     <div class="topbar-title"><span class="topbar-kicker">AIBOT WORKSPACE</span><h1>{{pageTitle}}</h1></div>
    </div>

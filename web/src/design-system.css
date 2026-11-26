@@ -341,3 +341,22 @@ body[data-reduce-motion="true"] *,body[data-reduce-motion="true"] *::before,body
   .quick-start-item{min-height:52px}
   .sidebar-history{margin-top:10px}
 }
+
+/* Dark-theme completeness: keep all surfaces and floating layers on the same semantic palette. */
+body[data-theme="dark"] .context-panel-head{background:rgba(23,35,55,.97);border-color:var(--line)}
+body[data-theme="dark"] .home-section-title h2,body[data-theme="dark"] .chat-heading strong,body[data-theme="dark"] .chat-empty h2{color:#dce6f5}
+body[data-theme="dark"] .hero p,body[data-theme="dark"] .home-section-title p,body[data-theme="dark"] .composer-model,body[data-theme="dark"] .composer-kicker,body[data-theme="dark"] .settings-section-head p{color:#9bacc2}
+body[data-theme="dark"] .permission-hero{background:#202e42;border-color:#3b4e68}
+body[data-theme="dark"] .permission-hero.enabled{background:#18362d;border-color:#2f7055}
+body[data-theme="dark"] .permission-hero p,body[data-theme="dark"] .settings-warning,body[data-theme="dark"] .mode-note{color:#d8c49f}
+body[data-theme="dark"] .settings-warning,body[data-theme="dark"] .mode-note{background:#382f20;border-color:#59482a}
+body[data-theme="dark"] .approval-detail{background:#1d2b40;border-color:#3b4e68}
+body[data-theme="dark"] .approval-detail pre{background:#142033;color:#d2deed}
+body[data-theme="dark"] .modal-card,body[data-theme="dark"] .preview-modal{background:var(--surface);border-color:var(--line);color:var(--text)}
+body[data-theme="dark"] .modal-header h2{color:#e8eef7}
+body[data-theme="dark"] .modal-header p,body[data-theme="dark"] .modal-form label{color:#a8b7ca}
+body[data-theme="dark"] .advanced-fields{background:#1d2b40}
+body[data-theme="dark"] .toast-message{background:var(--surface);border-color:var(--line);color:var(--text)}
+body[data-theme="dark"] .empty-state h3,body[data-theme="dark"] .memory-card h3,body[data-theme="dark"] .extension-card h3{color:#dce6f5}
+body[data-theme="dark"] .empty-state p,body[data-theme="dark"] .memory-card p,body[data-theme="dark"] .extension-card p{color:#a4b2c6}
+body[data-theme="dark"] .context-panel-head .app-icon-button{color:#b6c5d9}
