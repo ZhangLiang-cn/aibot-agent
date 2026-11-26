@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import io.aibot.agent.agent.AgentProfile;
+import io.aibot.agent.computer.ComputerUseService;
 import io.aibot.agent.agent.AgentProfileService;
 import io.aibot.agent.model.ModelConnectionTester;
 import io.aibot.agent.model.ModelProfile;
@@ -29,13 +30,15 @@ public class ChatService {
     private final AgentProfileService agents;
     private final ModelProfileService models;
     private final ObjectMapper mapper;
+    private final ComputerUseService computer;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
 
-    public ChatService(JdbcTemplate jdbc, AgentProfileService agents, ModelProfileService models, ObjectMapper mapper) {
+    public ChatService(JdbcTemplate jdbc, AgentProfileService agents, ModelProfileService models, ObjectMapper mapper, ComputerUseService computer) {
         this.jdbc = jdbc;
         this.agents = agents;
         this.models = models;
         this.mapper = mapper;
+        this.computer = computer;
     }
 
     public SseEmitter stream(ChatRequest request) {
@@ -57,7 +60,7 @@ public class ChatService {
         saveMessage(conversationId, "user", request.message().trim());
 
         List<ChatMessageView> history = listMessages(conversationId);
-        List<Map<String, String>> messages = new ArrayList<>();
+        List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", buildGroundedSystemPrompt(agent.systemPrompt(),request.message())));
         if("work".equals(request.mode())) messages.add(Map.of("role","system","content","当前是工作规划模式。输出明确目标、实施步骤、所需工具及验收标准。不声称已执行外部操作。"));
         if(request.attachmentIds()!=null){
@@ -182,53 +185,119 @@ public class ChatService {
     }
     private static String trim(String value,int max){if(value==null)return "";return value.length()>max?value.substring(0,max)+"…":value;}
 
-    private void executeStream(ModelProfile model, List<Map<String, String>> messages,
+    private void executeStream(ModelProfile model, List<Map<String, Object>> messages,
             String conversationId, SseEmitter emitter) {
         StringBuilder answer = new StringBuilder();
         try {
             emitter.send(SseEmitter.event().name("meta").data(Map.of("conversationId", conversationId)));
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("model", model.model());
-            payload.put("messages", messages);
-            payload.put("stream", true);
-            payload.put("temperature", model.temperature());
-            payload.put("max_tokens", model.maxTokens());
-
-            HttpRequest request = HttpRequest.newBuilder(ModelConnectionTester.chatEndpoint(model.baseUrl()))
-                    .timeout(Duration.ofMinutes(3))
-                    .header("Authorization", "Bearer " + model.apiKey())
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)))
-                    .build();
-
-            HttpResponse<Stream<String>> response = client.send(request, HttpResponse.BodyHandlers.ofLines());
-            try (Stream<String> lines = response.body()) {
-                if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                    String error = lines.limit(20).reduce("", (a, b) -> a + b + "\n");
-                    throw new IllegalStateException("模型服务返回 HTTP " + response.statusCode() + "：" + error);
+            for (int round = 0; round < 12; round++) {
+                Map<String, Object> payload = new HashMap<>();
+                payload.put("model", model.model());
+                payload.put("messages", messages);
+                payload.put("stream", true);
+                payload.put("temperature", model.temperature());
+                payload.put("max_tokens", model.maxTokens());
+                List<Map<String, Object>> availableTools = computer.toolDefinitions();
+                if (!availableTools.isEmpty()) {
+                    payload.put("tools", availableTools);
+                    payload.put("tool_choice", "auto");
+                    payload.put("parallel_tool_calls", false);
                 }
-                var iterator = lines.iterator();
-                while (iterator.hasNext()) {
-                    String line = iterator.next();
-                    if (!line.startsWith("data:")) continue;
-                    String data = line.substring(5).trim();
-                    if (data.isEmpty()) continue;
-                    if ("[DONE]".equals(data)) break;
-                    JsonNode root = mapper.readTree(data);
-                    JsonNode content = root.path("choices").path(0).path("delta").path("content");
-                    if (content.isString()) {
-                        String delta = content.asString();
-                        if (!delta.isEmpty()) {
-                            answer.append(delta);
-                            emitter.send(SseEmitter.event().name("delta").data(delta));
+
+                HttpRequest request = HttpRequest.newBuilder(ModelConnectionTester.chatEndpoint(model.baseUrl()))
+                        .timeout(Duration.ofMinutes(3))
+                        .header("Authorization", "Bearer " + model.apiKey())
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)))
+                        .build();
+
+                HttpResponse<Stream<String>> response = client.send(request, HttpResponse.BodyHandlers.ofLines());
+                Map<Integer, ToolCallBuffer> toolCalls = new java.util.TreeMap<>();
+                try (Stream<String> lines = response.body()) {
+                    if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                        String error = lines.limit(20).reduce("", (a, b) -> a + b + "\\n");
+                        throw new IllegalStateException("模型服务返回 HTTP " + response.statusCode() + "：" + error);
+                    }
+                    var iterator = lines.iterator();
+                    while (iterator.hasNext()) {
+                        String line = iterator.next();
+                        if (!line.startsWith("data:")) continue;
+                        String data = line.substring(5).trim();
+                        if (data.isEmpty()) continue;
+                        if ("[DONE]".equals(data)) break;
+                        JsonNode root = mapper.readTree(data);
+                        JsonNode delta = root.path("choices").path(0).path("delta");
+                        JsonNode content = delta.path("content");
+                        if (content.isString()) {
+                            String part = content.asString();
+                            if (!part.isEmpty()) {
+                                answer.append(part);
+                                emitter.send(SseEmitter.event().name("delta").data(part));
+                            }
+                        }
+                        JsonNode chunks = delta.path("tool_calls");
+                        if (chunks.isArray()) {
+                            for (JsonNode chunk : chunks) {
+                                int index = chunk.path("index").asInt(0);
+                                ToolCallBuffer buffer = toolCalls.computeIfAbsent(index, ignored -> new ToolCallBuffer());
+                                String id = chunk.path("id").asString("");
+                                if (!id.isBlank()) buffer.id = id;
+                                String name = chunk.path("function").path("name").asString("");
+                                if (!name.isBlank()) buffer.name.append(name);
+                                String arguments = chunk.path("function").path("arguments").asString("");
+                                if (!arguments.isEmpty()) buffer.arguments.append(arguments);
+                            }
                         }
                     }
                 }
+
+                if (!toolCalls.isEmpty()) {
+                    List<Map<String, Object>> calls = new ArrayList<>();
+                    for (ToolCallBuffer buffer : toolCalls.values()) {
+                        String callId = buffer.id.isBlank() ? UUID.randomUUID().toString() : buffer.id;
+                        calls.add(Map.of(
+                            "id", callId,
+                            "type", "function",
+                            "function", Map.of("name", buffer.name.toString(), "arguments", buffer.arguments.toString())
+                        ));
+                    }
+                    messages.add(Map.of("role", "assistant", "content", "", "tool_calls", calls));
+                    int index = 0;
+                    for (ToolCallBuffer buffer : toolCalls.values()) {
+                        String callId = calls.get(index++).get("id").toString();
+                        String toolName = buffer.name.toString();
+                        try {
+                            JsonNode arguments = mapper.readTree(buffer.arguments.isEmpty() ? "{}" : buffer.arguments.toString());
+                            Map<String, Object> result = computer.execute(toolName, arguments, conversationId, emitter);
+                            Object imageBase64 = result.get("imageBase64");
+                            if (imageBase64 instanceof String image) {
+                                messages.add(Map.of("role", "tool", "tool_call_id", callId, "content", "屏幕截图已获取，请查看随后的图像内容。"));
+                                messages.add(Map.of("role", "user", "content", List.of(
+                                    Map.of("type", "text", "text", "这是当前电脑屏幕截图。请仅根据可见内容判断下一步。"),
+                                    Map.of("type", "image_url", "image_url", Map.of("url", "data:image/png;base64," + image))
+                                )));
+                                emitter.send(SseEmitter.event().name("computer_action").data(Map.of("action", "screenshot", "status", "success")));
+                            } else {
+                                messages.add(Map.of("role", "tool", "tool_call_id", callId, "content", mapper.writeValueAsString(result)));
+                                emitter.send(SseEmitter.event().name("computer_action").data(Map.of("action", toolName, "status", "success")));
+                            }
+                        } catch (Exception toolError) {
+                            String message = safeMessage(toolError);
+                            messages.add(Map.of("role", "tool", "tool_call_id", callId, "content", mapper.writeValueAsString(Map.of("success", false, "error", message))));
+                            emitter.send(SseEmitter.event().name("computer_action").data(Map.of("action", toolName, "status", "blocked", "message", message)));
+                        }
+                    }
+                    continue;
+                }
+
+                if (round == 11) throw new IllegalStateException("电脑操作步骤已达到本轮上限，已停止继续执行。");
+                if (answer.length() == 0) throw new IllegalStateException("模型没有返回文本内容或可执行工具调用。");
+                saveMessage(conversationId, "assistant", answer.toString());
+                emitter.send(SseEmitter.event().name("done").data(Map.of(
+                        "conversationId", conversationId, "message", answer.toString())));
+                emitter.complete();
+                return;
             }
-            if (answer.length() > 0) saveMessage(conversationId, "assistant", answer.toString());
-            emitter.send(SseEmitter.event().name("done").data(Map.of(
-                    "conversationId", conversationId, "message", answer.toString())));
-            emitter.complete();
         } catch (Exception exception) {
             try {
                 emitter.send(SseEmitter.event().name("error").data(Map.of("message", safeMessage(exception))));
@@ -236,7 +305,15 @@ public class ChatService {
                 // The client may already have disconnected.
             }
             emitter.complete();
+        } finally {
+            computer.finishConversation(conversationId);
         }
+    }
+
+    private static final class ToolCallBuffer {
+        private String id = "";
+        private final StringBuilder name = new StringBuilder();
+        private final StringBuilder arguments = new StringBuilder();
     }
 
     private String safeMessage(Exception exception) {
