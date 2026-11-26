@@ -111,8 +111,11 @@ async function deleteMemory(item){if(!confirm('确定删除这条长期记忆？
 
 function applyAppearance(){
  document.documentElement.style.setProperty('--font-size-base',desktopSettings.fontSize+'px')
+ document.documentElement.style.fontSize=desktopSettings.fontSize+'px'
+ document.body.style.fontSize=desktopSettings.fontSize+'px'
  document.body.style.zoom=(desktopSettings.uiScale/100).toString()
- document.body.dataset.theme=desktopSettings.theme==='system'?'light':desktopSettings.theme
+ const prefersDark=window.matchMedia?.('(prefers-color-scheme: dark)').matches
+ document.body.dataset.theme=desktopSettings.theme==='system'?(prefersDark?'dark':'light'):desktopSettings.theme
  document.body.dataset.density=desktopSettings.density
 }
 async function loadDesktopSettings(){
@@ -200,7 +203,7 @@ async function discoverMcp(item){mcpBusy.value=item.id;try{const r=await api('/a
 async function callMcp(item,tool){const key=item.id+'/'+tool.name;if(!item.builtin&&!confirm('将参数发送给外部 MCP 工具「'+tool.name+'」并执行？请确认权限和影响。'))return;try{const args=JSON.parse(toolInputs[key]||'{}');mcpBusy.value=item.id;const r=await api('/api/v1/mcp/'+item.id+'/call',{method:'POST',body:JSON.stringify({name:tool.name,arguments:args})});toolOutputs[key]=JSON.stringify(r,null,2);notify(r.isError?'工具返回错误':'工具执行完成')}catch(e){notify(e.message)}finally{mcpBusy.value=''}}
 async function deleteMcp(item){if(!confirm('确定删除连接器「'+item.name+'」？'))return;try{await api('/api/v1/mcp/'+item.id,{method:'DELETE'});await refreshExtensions()}catch(e){notify(e.message)}}
 function handleTrayNavigation(event){if(event.detail==='settings')go('settings')}
-onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500);loadFeatured();loadAll();loadLibrary();loadMemories();loadContextSettings();refreshExtensions();loadDesktopSettings();loadComputerSettings();window.addEventListener('aibot:navigate',handleTrayNavigation)})
+onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500);loadFeatured();loadAll();loadLibrary();loadMemories();loadContextSettings();refreshExtensions();loadDesktopSettings();loadComputerSettings();window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change',applyAppearance);window.addEventListener('aibot:navigate',handleTrayNavigation)})
 </script>
 <template>
 <div class="app-shell">
