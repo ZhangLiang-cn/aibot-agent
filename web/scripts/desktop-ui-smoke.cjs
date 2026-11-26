@@ -35,15 +35,22 @@ async function inspectLayout(page, label, width) {
       rootFontSize: getComputedStyle(root).fontSize,
       devicePixelRatio: window.devicePixelRatio,
       appRadius: Number.parseFloat(getComputedStyle(app).borderTopLeftRadius),
-      minVisibleTextFont: Math.min(...Array.from(document.querySelectorAll('.app-shell :is(button,input,select,textarea,label,p,span,strong,small,li,a,th,td,dt,dd,summary,code,pre,.nav-caption,.history-title,.local-note,.topbar-status,.topbar-model,.composer-topline,.mode-note,.home-section-title,.quick-start-item,.context-section-head,.context-value-row,.context-list-item,.context-empty,.context-action,.permission-line,.context-footnote,.status-text,.settings-nav,.settings-section-head,.settings-card,.setting-control,.setting-check,.settings-hint,.setting-row,.settings-summary-grid,.library-footnote,.market-footnote,.extension-source,.memory-source,.message-role,.thinking-line,.chat-heading,.conversation-row,.filter-tabs,.market-scope,.capability-tabs,.search-box,.empty-inline,.empty-state,.library-row,.library-list-head,.model-row,.provider-row,.connector-add,.mcp-tool,.toast-message)'))
-        .filter(el => (el.innerText || el.value || el.getAttribute('placeholder') || '').trim() && el.getClientRects().length)
-        .map(el => Number.parseFloat(getComputedStyle(el).fontSize)).filter(Number.isFinite).concat([99]))
+      visibleTextMetrics: Array.from(document.querySelectorAll('.app-shell *')).flatMap(el => {
+        const directText = Array.from(el.childNodes).filter(node => node.nodeType === 3).map(node => node.textContent).join(' ').trim()
+        const text = directText || el.value || el.getAttribute('placeholder') || ''
+        if (!text.trim() || !el.getClientRects().length) return []
+        const fontSize = Number.parseFloat(getComputedStyle(el).fontSize)
+        return Number.isFinite(fontSize) ? [{ tag: el.tagName.toLowerCase(), className: typeof el.className === 'string' ? el.className : '', text: text.trim().slice(0, 48), fontSize }] : []
+      }),
+      minVisibleTextFont: 99
     }
   })
   const offenders = ['rootScrollWidth', 'appScrollWidth', 'mainScrollWidth', 'contentScrollWidth']
     .filter(key => metrics[key] > (key === 'contentScrollWidth' ? metrics.contentClientWidth : width) + 2)
   if (metrics.appRadius < 11.5) throw new Error(`${label}: app shell radius should be 12px, got ${metrics.appRadius}px`)
-  if (metrics.minVisibleTextFont < 12.9) throw new Error(`${label}: visible UI text below 13px (${metrics.minVisibleTextFont}px)`)
+  const tinyText = metrics.visibleTextMetrics.filter(item => item.fontSize < 12.9)
+  if (tinyText.length) throw new Error(`${label}: visible UI text below 13px: ${JSON.stringify(tinyText.slice(0, 12))}`)
+  metrics.minVisibleTextFont = Math.min(...metrics.visibleTextMetrics.map(item => item.fontSize).concat([99]))
   if (offenders.length) {
     throw new Error(`${label}: horizontal overflow at ${width}px: ${offenders.map(key => key + '=' + metrics[key]).join(', ')}`)
   }
