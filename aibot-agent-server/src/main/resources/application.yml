@@ -1,6 +1,10 @@
 spring:
   application:
     name: aibot-agent-server
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   sql:
     init:
       mode: always
@@ -23,4 +27,4 @@ aibot:
   data-dir: ${AIBOT_DATA_DIR:${user.home}/.aibot-agent}
   product:
     name: AIBOT Agent
-    version: 0.2.0
+    version: 0.3.0
