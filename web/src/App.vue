@@ -38,7 +38,7 @@ const recentFiles=computed(()=>libraryItems.value.slice(0,6))
 const filteredLibrary=computed(()=>libraryItems.value.filter(x=>(!librarySearch.value||x.name.toLowerCase().includes(librarySearch.value.toLowerCase()))&&(libraryFilter.value==='all'||libraryFilter.value===x.origin||libraryFilter.value===x.fileType)))
 const memories=ref([]),memorySearch=ref(''),memoryModal=ref(false),editingMemoryId=ref(null),memoryDraft=reactive({title:'',content:'',category:'个人偏好'})
 const filteredMemories=computed(()=>memories.value.filter(x=>(x.title+x.content+x.category).toLowerCase().includes(memorySearch.value.toLowerCase())))
-const contextSettings=reactive({contextMessages:100,maxContextChars:80000}),settingsTab=ref('models')\n
+const contextSettings=reactive({contextMessages:100,maxContextChars:80000}),settingsTab=ref('models')
 const desktopSettings=reactive({fontSize:15,uiScale:100,density:'comfortable',theme:'system',windowPreset:'auto',rememberWindowSize:true,closeToTray:true,startOnLogin:false,workspacePath:''})
 const desktopPaths=ref({})
 const computerSettings=reactive({enabled:false,screenCaptureEnabled:false,inputControlEnabled:false,approvalMode:'ask',available:false,screenWidth:0,screenHeight:0,platform:''})
@@ -164,7 +164,8 @@ async function respondComputerApproval(decision){
  try{await api('/api/v1/computer/approvals/'+pending.id,{method:'POST',body:JSON.stringify({decision})});computerApproval.value=null}
  catch(e){notify(e.message)}
 }
-\nasync function loadContextSettings(){try{Object.assign(contextSettings,await api('/api/v1/settings/context'))}catch(e){notify(e.message)}}
+
+async function loadContextSettings(){try{Object.assign(contextSettings,await api('/api/v1/settings/context'))}catch(e){notify(e.message)}}
 async function saveContextSettings(){try{Object.assign(contextSettings,await api('/api/v1/settings/context',{method:'PUT',body:JSON.stringify(contextSettings)}));notify('上下文设置已保存')}catch(e){notify(e.message)}}
 function resetModelDraft(model=null){editingModelId.value=model?.id||null;modelOptions.value=[];showAdvanced.value=!!model;Object.assign(modelDraft,{name:model?.name||'默认模型',provider:model?.provider||'OpenAI 兼容接口',baseUrl:model?.baseUrl||'https://api.openai.com/v1',model:model?.model||'gpt-4o-mini',apiKey:'',temperature:model?.temperature??0.7,maxTokens:model?.maxTokens??4096,enabled:model?.enabled??true});modelModal.value=true}
 function applyProvider(p){resetModelDraft();Object.assign(modelDraft,{name:p.name,provider:p.name,baseUrl:p.url,model:p.model||''})}
