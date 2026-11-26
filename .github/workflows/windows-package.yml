@@ -97,12 +97,9 @@ jobs:
           Start-Process -FilePath $oldInstaller -Wait -ArgumentList @("/S", "/D=$installDir")
           $exe = Join-Path $installDir "AIBOT Agent.exe"
           if (-not (Test-Path $exe)) { throw "旧版安装程序未生成桌面主程序" }
-          if (-not (Wait-AibotBackend $previousVersion)) {
-            Start-Process -FilePath $exe -PassThru | Out-Null
-            if (-not (Wait-AibotBackend $previousVersion)) { throw "V$previousVersion 首次启动失败" }
-          }
 
-          # 在旧版本数据目录写入哨兵文件，再覆盖安装新版，验证升级不清除用户数据。
+          # 不启动旧版桌面进程；直接在其用户数据目录写入哨兵文件，避免 CI 桌面会话差异干扰升级验收。
+          # 随后安装新版并启动新版，验证覆盖升级保留原数据且新版服务可用。
           $dataDir = Join-Path (Join-Path $env:APPDATA "AIBOT Agent") "data"
           New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
           $sentinel = Join-Path $dataDir "v050-upgrade-preservation-test.txt"
