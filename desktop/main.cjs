@@ -228,7 +228,7 @@ function openSettingsFromTray() {
 
 function createTray() {
   if (tray) return
-  const iconPath = resourcePath('aibot-tray.png')
+  const iconPath = resourcePath('aibot.ico')
   const icon = fs.existsSync(iconPath)
     ? nativeImage.createFromPath(iconPath)
     : nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAIUlEQVQ4T2NkYGD4z0AEYBxVSFUBCjAqQ0YwGg0AAE0AAf3f3n0AAAAASUVORK5CYII=')
