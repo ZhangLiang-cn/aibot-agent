@@ -100,6 +100,10 @@ public class ChatService {
         java.util.Collections.reverse(selected);
         selected.forEach(message -> messages.add(Map.of("role",message.role(),"content",message.content())));
 
+        if (!computer.toolDefinitions().isEmpty()) {
+            messages.add(1, Map.of("role", "system", "content",
+                "用户已在本地设置中明确开启电脑控制权限。你可以按需使用 computer_screenshot、computer_click、computer_type、computer_press_key、computer_scroll 工具。每次操作后检查结果，不得声称未执行的动作已经完成。只为完成用户明确提出的目标操作电脑；涉及发送、删除、付款、提交、关闭重要窗口等有后果的动作，必须先向用户说明并取得确认。"));
+        }
         SseEmitter emitter = new SseEmitter(180_000L);
         java.util.concurrent.CompletableFuture.runAsync(
                 () -> executeStream(model, messages, conversationId, emitter));
@@ -298,6 +302,7 @@ public class ChatService {
                 emitter.complete();
                 return;
             }
+            throw new IllegalStateException("电脑操作步骤已达到本轮上限，已停止继续执行。");
         } catch (Exception exception) {
             try {
                 emitter.send(SseEmitter.event().name("error").data(Map.of("message", safeMessage(exception))));
