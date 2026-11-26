@@ -5,6 +5,7 @@ const path = require('node:path')
 const baseURL = process.env.AIBOT_UI_URL || 'http://127.0.0.1:18765'
 const outputDir = path.resolve(process.cwd(), '../artifacts/aibot-ui')
 const cases = [
+  { width: 1024, height: 768, dpr: 1 },
   { width: 1280, height: 720, dpr: 1 },
   { width: 1366, height: 768, dpr: 1 },
   { width: 1920, height: 1080, dpr: 1 },
@@ -60,17 +61,21 @@ async function main() {
 
       await page.locator('.sidebar-bottom .nav-item').click()
       await page.waitForSelector('.settings-layout', { timeout: 10000 })
+      await page.locator('.settings-nav button').filter({ hasText: '外观与显示' }).click()
+      await page.waitForSelector('.settings-section input[type="range"][min="12"][max="20"]', { timeout: 10000 })
       await page.screenshot({ path: path.join(outputDir, `settings-${suffix}.png`) })
       const settings = await inspectLayout(page, 'settings', item.width)
 
-      const fontBefore = await page.locator('.settings-nav button').first().evaluate(el => getComputedStyle(el).fontSize)
-      await page.locator('input[type="range"]').first().evaluate(el => {
+      const fontBefore = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)
+      await page.locator('.settings-section input[type="range"][min="12"][max="20"]').evaluate(el => {
         el.value = '18'
         el.dispatchEvent(new Event('input', { bubbles: true }))
+        el.dispatchEvent(new Event('change', { bubbles: true }))
       })
-      const fontAfter = await page.locator('.settings-nav button').first().evaluate(el => getComputedStyle(el).fontSize)
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === '18px')
+      const fontAfter = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)
       if (parseFloat(fontAfter) <= parseFloat(fontBefore)) {
-        throw new Error(`font-size setting did not scale rem typography at ${suffix}: ${fontBefore} -> ${fontAfter}`)
+        throw new Error(`font-size setting did not update root typography at ${suffix}: ${fontBefore} -> ${fontAfter}`)
       }
 
       report.push({
