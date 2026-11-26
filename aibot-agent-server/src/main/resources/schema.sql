@@ -42,3 +42,7 @@ INSERT OR IGNORE INTO app_settings(key,value) VALUES('context_messages','100');
 INSERT OR IGNORE INTO app_settings(key,value) VALUES('max_context_chars','80000');
 
 CREATE TABLE IF NOT EXISTS extension_packages (extension_id TEXT PRIMARY KEY,commit_sha TEXT NOT NULL,sha256 TEXT NOT NULL,file_count INTEGER NOT NULL,archive BLOB NOT NULL);
+
+CREATE TABLE IF NOT EXISTS local_tasks(id TEXT PRIMARY KEY,title TEXT NOT NULL,prompt TEXT NOT NULL,model_id TEXT NOT NULL,next_run INTEGER NOT NULL,interval_minutes INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1,created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS local_task_runs(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,status TEXT NOT NULL,created_at INTEGER NOT NULL,finished_at INTEGER,artifact_id TEXT,error TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_local_tasks_due ON local_tasks(enabled,next_run);
