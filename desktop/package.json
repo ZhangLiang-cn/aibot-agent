@@ -1,6 +1,6 @@
 {
   "name": "aibot-agent-desktop",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "AIBOT Agent Windows desktop launcher",
   "main": "main.cjs",
@@ -14,15 +14,33 @@
   "build": {
     "appId": "com.aibot.agent",
     "productName": "AIBOT Agent",
-    "directories": { "output": "dist" },
-    "files": ["main.cjs", "package.json"],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "package.json"
+    ],
     "extraResources": [
-      { "from": "runtime/jre", "to": "jre" },
-      { "from": "backend", "to": "backend" }
+      {
+        "from": "runtime/jre",
+        "to": "jre"
+      },
+      {
+        "from": "backend",
+        "to": "backend"
+      }
     ],
     "asar": true,
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "AIBOT-Agent-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
