@@ -33,6 +33,10 @@
       {
         "from": "assets/aibot-tray.png",
         "to": "aibot-tray.png"
+      },
+      {
+        "from": "assets/aibot-tray.ico",
+        "to": "aibot.ico"
       }
     ],
     "asar": true,
