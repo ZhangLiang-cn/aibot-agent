@@ -245,11 +245,94 @@ onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500)
     <p class="market-footnote">安全说明：技能商店保存完整技能目录，但当前仅调用文本指令；MCP 本地 stdio 包和带复杂安装变量的服务不会自动执行或安装。外部工具调用仍需手动确认。</p>
    </section>
    <section v-else-if="activePage==='memory'" class="page-section"><div class="page-heading"><div><h2>长期记忆</h2><p>保存需要跨会话使用的信息。记忆可查看、修改和删除。</p></div><button class="primary-button" @click="createMemory"><Plus :size="17"/> 新增记忆</button></div><div class="memory-toolbar"><div class="search-box"><Search :size="17"/><input v-model="memorySearch" placeholder="搜索记忆"/></div><span>{{memories.length}} 条已保存</span></div><div class="memory-list"><article v-for="item in filteredMemories" :key="item.id" class="memory-card"><div class="memory-card-head"><div><span class="memory-category">{{item.category}}</span><h3>{{item.title}}</h3></div><div class="row-actions"><button class="icon-button" @click="editMemory(item)"><FileText :size="17"/></button><button class="icon-button danger" @click="deleteMemory(item)"><Trash2 :size="17"/></button></div></div><p>{{item.content}}</p><span class="memory-source">{{item.source}} · {{formatTime(item.updated_at)}}</span></article><div v-if="!filteredMemories.length" class="empty-state"><Brain :size="34"/><h3>还没有长期记忆</h3><p>把稳定偏好、项目背景和长期约束保存下来，AIBOT 会在相关问题中检索使用。</p><button class="primary-button" @click="createMemory">新增第一条记忆</button></div></div><p class="market-footnote">当前采用手动保存与关键词检索。自动记忆提取、向量检索、记忆冲突处理和来源追踪将在后续版本完善。</p></section>
-   <section v-else-if="activePage==='settings'" class="page-section"><div class="page-heading"><div><h2>设置</h2><p>模型连接、上下文和本地应用行为统一在这里管理。</p></div></div><div class="settings-tabs"><button :class="{active:settingsTab==='models'}" @click="settingsTab='models'"><Cpu :size="17"/> 模型与 API</button><button :class="{active:settingsTab==='context'}" @click="settingsTab='context'"><Database :size="17"/> 上下文</button><button :class="{active:settingsTab==='general'}" @click="settingsTab='general'"><Settings2 :size="17"/> 常规</button></div>
-    <div v-if="settingsTab==='models'" class="settings-section"><div class="settings-section-head"><div><h3>模型服务</h3><p>选择厂商预设，填写 API 密钥。配置保存在本机。</p></div><button class="primary-button" @click="resetModelDraft()"><Plus :size="17"/> 添加模型</button></div><div class="provider-search"><div class="search-box"><Search :size="17"/><input v-model="providerSearch" placeholder="搜索模型厂商"/></div></div><div class="provider-grid"><button v-for="p in shownProviders" :key="p.name" class="provider-row" @click="applyProvider(p)"><span class="provider-mark">{{p.name.slice(0,1)}}</span><span class="provider-text"><strong>{{p.name}}</strong><small>{{p.desc}}</small></span><Plus :size="18"/></button></div><div class="settings-section-head model-list-heading"><div><h3>已配置模型</h3><p>{{models.length}} 个配置 · {{enabledModels.length}} 个已启用</p></div></div><div class="model-list"><article v-for="model in models" :key="model.id" class="model-row"><div class="model-mark"><Cpu :size="20"/></div><div class="model-details"><strong>{{model.name}}</strong><span>{{model.provider}} · {{model.model}}</span><small>{{model.apiKeyConfigured?'API 密钥已保存':'尚未配置密钥'}}</small></div><span class="model-state" :class="{disabled:!model.enabled}">{{model.enabled?'已启用':'已停用'}}</span><div class="row-actions"><button class="secondary-button" :disabled="testingModelId===model.id" @click="testModel(model)">{{testingModelId===model.id?'测试中…':'测试连接'}}</button><button class="icon-button" @click="resetModelDraft(model)"><Settings2 :size="17"/></button><button class="icon-button danger" @click="deleteModel(model)"><Trash2 :size="17"/></button></div></article><div v-if="!models.length" class="empty-inline">尚未配置模型，请从上方选择厂商。</div></div></div>
-    <div v-else-if="settingsTab==='context'" class="settings-section context-settings"><h3>对话上下文</h3><p>控制每次请求携带的历史消息数量和字符预算。实际 token 容量仍取决于模型厂商的上下文窗口。</p><label>保留最近消息数 <strong>{{contextSettings.contextMessages}}</strong><input v-model.number="contextSettings.contextMessages" type="range" min="10" max="300" step="10"/></label><label>上下文字符上限 <strong>{{contextSettings.maxContextChars.toLocaleString()}}</strong><input v-model.number="contextSettings.maxContextChars" type="range" min="10000" max="200000" step="5000"/></label><div class="context-default">默认：100 条消息，80,000 字符。资料库检索片段与已保存记忆会额外加入系统上下文。</div><button class="primary-button" @click="saveContextSettings">保存上下文设置</button></div>
-    <div v-else class="settings-section"><h3>应用信息</h3><div class="setting-row"><span>应用版本</span><strong>V{{status.version}}</strong></div><div class="setting-row"><span>本地服务</span><strong>{{status.status}}</strong></div><div class="setting-row"><span>Java 运行环境</span><strong>{{status.javaVersion}}</strong></div><div class="setting-row"><span>数据目录</span><strong>%APPDATA%\AIBOT Agent</strong></div><div class="setting-row"><span>窗口关闭</span><strong>隐藏到系统托盘</strong></div><div class="setting-row"><span>退出应用</span><strong>右键托盘图标 → 退出</strong></div></div>
-   </section>
+   <section v-else-if="activePage==='settings'" class="page-section settings-page">
+ <div class="page-heading"><div><h2>系统设置</h2><p>统一管理模型、桌面显示、电脑权限、工作数据和安全策略。</p></div></div>
+ <div class="settings-layout">
+  <nav class="settings-nav" aria-label="设置分类">
+   <button v-for="section in settingsSections" :key="section.id" :class="{active:settingsTab===section.id}" @click="settingsTab=section.id">
+    <component :is="section.icon" :size="18"/><span><strong>{{section.label}}</strong><small>{{section.desc}}</small></span><ChevronRight v-if="settingsTab===section.id" :size="15"/>
+   </button>
+  </nav>
+  <div class="settings-main">
+   <div v-if="settingsTab==='models'" class="settings-section">
+    <div class="settings-section-head"><div><h3>模型服务与 API</h3><p>管理模型服务商、API 密钥和默认推理参数。密钥加密保存在本机。</p></div><button class="primary-button" @click="resetModelDraft()"><Plus :size="17"/> 添加模型</button></div>
+    <div class="provider-search"><div class="search-box"><Search :size="17"/><input v-model="providerSearch" placeholder="搜索模型厂商"/></div></div>
+    <div class="provider-grid"><button v-for="p in shownProviders" :key="p.name" class="provider-row" @click="applyProvider(p)"><span class="provider-mark">{{p.name.slice(0,1)}}</span><span class="provider-text"><strong>{{p.name}}</strong><small>{{p.desc}}</small></span><Plus :size="18/></button></div>
+    <div class="settings-section-head model-list-heading"><div><h3>已配置模型</h3><p>{{models.length}} 个配置 · {{enabledModels.length}} 个已启用</p></div></div>
+    <div class="model-list"><article v-for="model in models" :key="model.id" class="model-row"><div class="model-mark"><Cpu :size="20"/></div><div class="model-details"><strong>{{model.name}}</strong><span>{{model.provider}} · {{model.model}}</span><small>{{model.apiKeyConfigured?'API 密钥已保存':'尚未配置密钥'}}</small></div><span class="model-state" :class="{disabled:!model.enabled}">{{model.enabled?'已启用':'已停用'}}</span><div class="row-actions"><button class="secondary-button" :disabled="testingModelId===model.id" @click="testModel(model)">{{testingModelId===model.id?'测试中…':'测试连接'}}</button><button class="icon-button" @click="resetModelDraft(model)"><Settings2 :size="17"/></button><button class="icon-button danger" @click="deleteModel(model)"><Trash2 :size="17"/></button></div></article><div v-if="!models.length" class="empty-inline">尚未配置模型，请从上方选择厂商。</div></div>
+   </div>
+   <div v-else-if="settingsTab==='appearance'" class="settings-section">
+    <div class="settings-section-head"><div><h3>外观与显示</h3><p>调整字体、界面比例、主题和内容密度，修改后即时预览。</p></div><button class="secondary-button" @click="Object.assign(desktopSettings,{fontSize:15,uiScale:100,density:'comfortable',theme:'system'});applyAppearance()">恢复默认</button></div>
+    <div class="settings-grid">
+     <div class="settings-card"><h4>界面显示</h4>
+      <label class="setting-control"><span>字体大小 <strong>{{desktopSettings.fontSize}} px</strong></span><input v-model.number="desktopSettings.fontSize" type="range" min="12" max="20" step="1" @input="applyAppearance"/></label>
+      <label class="setting-control"><span>界面缩放 <strong>{{desktopSettings.uiScale}}%</strong></span><input v-model.number="desktopSettings.uiScale" type="range" min="80" max="120" step="5" @input="applyAppearance"/></label>
+      <label class="setting-control"><span>主题</span><select v-model="desktopSettings.theme" @change="applyAppearance"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+      <label class="setting-control"><span>布局密度</span><select v-model="desktopSettings.density" @change="applyAppearance"><option value="comfortable">舒适</option><option value="compact">紧凑</option></select></label>
+     </div>
+     <div class="settings-card"><h4>窗口行为</h4>
+      <label class="setting-control"><span>默认窗口尺寸</span><select v-model="desktopSettings.windowPreset"><option value="auto">自动适配当前屏幕</option><option value="1280x800">1280 × 800</option><option value="1440x900">1440 × 900</option><option value="maximized">启动时最大化</option></select></label>
+      <label class="setting-check"><input v-model="desktopSettings.rememberWindowSize" type="checkbox"/> 记住上次窗口位置和大小</label>
+      <label class="setting-check"><input v-model="desktopSettings.closeToTray" type="checkbox"/> 点击关闭时最小化到系统托盘</label>
+      <label class="setting-check"><input v-model="desktopSettings.startOnLogin" type="checkbox"/> Windows 登录后自动启动 AIBOT</label>
+      <p class="settings-hint">自动适配会依据可用桌面区域设置窗口大小；小屏幕会切换紧凑布局。</p>
+     </div>
+    </div><button class="primary-button settings-save" @click="saveDesktopSettings">保存外观与窗口设置</button>
+   </div>
+   <div v-else-if="settingsTab==='computer'" class="settings-section">
+    <div class="permission-hero" :class="{enabled:computerSettings.enabled}"><div class="permission-symbol"><Monitor :size="26"/></div><div><h3>本地电脑控制</h3><p>{{computerSettings.enabled?'已启用电脑控制权限。Agent 仍需遵守操作审批策略。':'默认关闭。开启后，Agent 才能按授权读取屏幕或操作鼠标键盘。'}}</p></div><span class="permission-state">{{computerSettings.enabled?'已授权':'未授权'}}</span></div>
+    <label class="setting-check setting-check-large"><input v-model="computerSettings.enabled" type="checkbox"/> 允许 AIBOT Agent 控制这台电脑</label>
+    <div class="settings-card"><h4>授权范围</h4>
+     <label class="setting-check"><input v-model="computerSettings.screenCaptureEnabled" type="checkbox" :disabled="!computerSettings.enabled||!computerSettings.available"/> 允许读取屏幕截图</label>
+     <p class="settings-hint">用于识别当前窗口、页面内容和控件状态。截图可能包含屏幕上显示的个人信息。</p>
+     <label class="setting-check"><input v-model="computerSettings.inputControlEnabled" type="checkbox" :disabled="!computerSettings.enabled||!computerSettings.available"/> 允许鼠标与键盘操作</label>
+     <p class="settings-hint">用于点击、滚动、输入文字和发送快捷键。</p>
+    </div>
+    <div class="settings-card"><h4>操作审批</h4><label class="setting-control"><span>授权策略</span><select v-model="computerSettings.approvalMode" :disabled="!computerSettings.enabled"><option value="ask">每次操作前询问（推荐）</option><option value="automatic">自动执行已授权的操作</option></select></label><p class="settings-hint">每次询问模式下，可以批准单次操作、批准当前任务剩余操作或拒绝。</p></div>
+    <div v-if="!computerSettings.available" class="settings-warning">当前运行环境没有检测到可交互桌面会话，电脑控制暂不可用。</div>
+    <p class="settings-hint">电脑控制仅在本地应用运行期间生效；关闭权限后，新的截图和输入操作会立即被拒绝。</p>
+    <button class="primary-button settings-save" :disabled="computerPermissionSaving" @click="saveComputerSettings">{{computerPermissionSaving?'正在保存…':'保存电脑权限'}}</button>
+   </div>
+   <div v-else-if="settingsTab==='context'" class="settings-section context-settings">
+    <h3>对话上下文</h3><p>控制每次请求携带的历史消息数量和字符预算。实际 token 容量仍取决于模型厂商的上下文窗口。</p>
+    <label>保留最近消息数 <strong>{{contextSettings.contextMessages}}</strong><input v-model.number="contextSettings.contextMessages" type="range" min="10" max="300" step="10"/></label>
+    <label>上下文字符上限 <strong>{{contextSettings.maxContextChars.toLocaleString()}}</strong><input v-model.number="contextSettings.maxContextChars" type="range" min="10000" max="200000" step="5000"/></label>
+    <div class="context-default">默认：100 条消息，80,000 字符。资料库检索片段与已保存记忆会额外加入系统上下文。</div><button class="primary-button" @click="saveContextSettings">保存上下文设置</button>
+    <div class="settings-card settings-card-spaced"><h4>长期记忆</h4><p>管理用户确认保存的长期记忆，支持查看、编辑和删除。</p><button class="secondary-button" @click="go('memory')">打开长期记忆 <ArrowRight :size="16"/></button></div>
+   </div>
+   <div v-else-if="settingsTab==='workspace'" class="settings-section">
+    <h3>本地数据与文件</h3><p>应用数据、数据库、缓存和运行日志保存在当前 Windows 用户的数据目录中。</p>
+    <div class="setting-row"><span>应用数据目录</span><strong>{{desktopPaths.userData||'读取中…'}}</strong></div>
+    <div class="setting-row"><span>数据库与资料文件</span><strong>{{desktopPaths.data||'读取中…'}}</strong></div>
+    <div class="setting-row"><span>运行日志目录</span><strong>{{desktopPaths.logs||'读取中…'}}</strong></div>
+    <div class="settings-actions"><button class="secondary-button" @click="openDataFolder"><FolderOpen :size="17"/> 打开数据目录</button><button class="secondary-button" @click="openLogsFolder"><FolderOpen :size="17"/> 打开日志目录</button></div>
+    <p class="settings-hint">卸载程序默认保留这些数据。更换电脑或重装系统前，请手动备份整个应用数据目录。</p>
+   </div>
+   <div v-else-if="settingsTab==='extensions'" class="settings-section">
+    <h3>扩展与连接器</h3><p>统一管理已安装的专家、技能和 MCP 连接器。</p>
+    <div class="settings-summary-grid"><div><strong>{{extensions.filter(x=>x.kind==='expert').length}}</strong><span>已安装专家</span></div><div><strong>{{extensions.filter(x=>x.kind==='skill').length}}</strong><span>已安装技能</span></div><div><strong>{{connections.length}}</strong><span>连接器</span></div></div>
+    <button class="primary-button" @click="go('tools')">打开扩展中心 <ArrowRight :size="17"/></button>
+   </div>
+   <div v-else-if="settingsTab==='security'" class="settings-section">
+    <h3>安全与隐私</h3>
+    <div class="setting-row"><span>API 密钥</span><strong>本机加密保存</strong></div>
+    <div class="setting-row"><span>本地服务监听</span><strong>127.0.0.1 · 仅本机访问</strong></div>
+    <div class="setting-row"><span>电脑控制</span><strong>{{computerSettings.enabled?'按授权策略执行':'默认关闭'}}</strong></div>
+    <div class="setting-row"><span>外部 MCP 工具</span><strong>执行前确认</strong></div>
+    <div class="settings-actions"><button class="secondary-button" @click="settingsTab='computer'">电脑权限设置</button><button class="secondary-button" @click="openDataFolder"><FolderOpen :size="17"/> 查看本地数据</button></div>
+    <p class="settings-hint">AIBOT 本地服务只绑定回环地址。技能包当前作为指令文本加载，不会自动执行包内脚本。</p>
+   </div>
+   <div v-else class="settings-section">
+    <h3>关于 AIBOT Agent</h3>
+    <div class="setting-row"><span>应用版本</span><strong>V{{status.version}}</strong></div>
+    <div class="setting-row"><span>本地服务</span><strong>{{status.status}}</strong></div>
+    <div class="setting-row"><span>Java 运行环境</span><strong>{{status.javaVersion}}</strong></div>
+    <div class="setting-row"><span>运行平台</span><strong>Windows x64 桌面版</strong></div>
+    <div class="settings-actions"><a class="secondary-button" href="https://github.com/ZhangLiang-cn/aibot-agent/releases" target="_blank" rel="noreferrer">检查版本更新 <ArrowRight :size="16"/></a><button class="secondary-button" @click="openLogsFolder"><FolderOpen :size="17"/> 查看运行日志</button></div>
+   </div>
+  </div>
+ </div>
+</section>>
   </div>
  </main>
  <input ref="fileInput" type="file" multiple hidden @change="uploadFiles"/>
