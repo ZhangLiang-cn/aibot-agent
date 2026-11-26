@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, Menu, Tray, nativeImage, shell } = require('electron')
+const { app, BrowserWindow, dialog, Menu, Tray, nativeImage, shell, screen, ipcMain } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -10,8 +10,114 @@ let backendProcess = null
 let backendLog = null
 let isQuitting = false
 let tray = null
+let windowSaveTimer = null
 
-app.setName('AIBOT Agent')
+
+function settingsFile() {
+  return path.join(app.getPath('userData'), 'desktop-settings.json')
+}
+
+function readDesktopSettings() {
+  const defaults = {
+    fontSize: 15,
+    uiScale: 100,
+    density: 'comfortable',
+    theme: 'system',
+    windowPreset: 'auto',
+    rememberWindowSize: true,
+    closeToTray: true,
+    startOnLogin: false,
+    workspacePath: ''
+  }
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))
+    return { ...defaults, ...saved }
+  } catch {
+    return defaults
+  }
+}
+
+function writeDesktopSettings(patch) {
+  const current = readDesktopSettings()
+  const allowed = ['fontSize', 'uiScale', 'density', 'theme', 'windowPreset', 'rememberWindowSize', 'closeToTray', 'startOnLogin', 'workspacePath']
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(patch || {}, key)) current[key] = patch[key]
+  }
+  current.fontSize = Math.max(12, Math.min(20, Number(current.fontSize) || 15))
+  current.uiScale = Math.max(80, Math.min(120, Number(current.uiScale) || 100))
+  if (!['compact', 'comfortable'].includes(current.density)) current.density = 'comfortable'
+  if (!['system', 'light', 'dark'].includes(current.theme)) current.theme = 'system'
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
+  fs.writeFileSync(settingsFile(), JSON.stringify(current, null, 2), 'utf8')
+  app.setLoginItemSettings({ openAtLogin: !!current.startOnLogin })
+  return current
+}
+
+function initialWindowBounds() {
+  const area = screen.getPrimaryDisplay().workArea
+  const settings = readDesktopSettings()
+  const defaults = {
+    width: Math.min(1440, Math.round(area.width * 0.92)),
+    height: Math.min(920, Math.round(area.height * 0.90))
+  }
+  let bounds = { ...defaults }
+  if (settings.rememberWindowSize && settings.windowBounds && settings.windowPreset === 'auto') {
+    bounds = { ...bounds, ...settings.windowBounds }
+  } else if (settings.windowPreset === '1280x800') {
+    bounds = { width: Math.min(1280, area.width), height: Math.min(800, area.height) }
+  } else if (settings.windowPreset === '1440x900') {
+    bounds = { width: Math.min(1440, area.width), height: Math.min(900, area.height) }
+  }
+  const minWidth = Math.min(820, area.width)
+  const minHeight = Math.min(580, area.height)
+  bounds.width = Math.max(minWidth, Math.min(area.width, Math.round(bounds.width)))
+  bounds.height = Math.max(minHeight, Math.min(area.height, Math.round(bounds.height)))
+  bounds.x = Math.max(area.x, Math.min(area.x + area.width - bounds.width, Math.round(bounds.x ?? area.x + (area.width - bounds.width) / 2)))
+  bounds.y = Math.max(area.y, Math.min(area.y + area.height - bounds.height, Math.round(bounds.y ?? area.y + (area.height - bounds.height) / 2)))
+  return bounds
+}
+
+function saveWindowBounds() {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMaximized() || mainWindow.isMinimized()) return
+  const settings = readDesktopSettings()
+  if (!settings.rememberWindowSize || settings.windowPreset !== 'auto') return
+  const bounds = mainWindow.getBounds()
+  writeDesktopSettings({ windowBounds: bounds })
+}
+
+function setWindowPreset(preset) {
+  const settings = writeDesktopSettings({ windowPreset: preset })
+  if (!mainWindow || mainWindow.isDestroyed()) return settings
+  if (preset === 'maximized') {
+    mainWindow.maximize()
+  } else {
+    if (mainWindow.isMaximized()) mainWindow.unmaximize()
+    const area = screen.getPrimaryDisplay().workArea
+    const sizes = preset === '1280x800' ? [1280, 800] : preset === '1440x900' ? [1440, 900] : [Math.min(1440, Math.round(area.width * 0.92)), Math.min(920, Math.round(area.height * 0.90))]
+    const width = Math.max(Math.min(820, area.width), Math.min(area.width, sizes[0]))
+    const height = Math.max(Math.min(580, area.height), Math.min(area.height, sizes[1]))
+    mainWindow.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 2), width, height })
+  }
+  return settings
+}
+
+ipcMain.handle('aibot:desktop:get-settings', () => readDesktopSettings())
+ipcMain.handle('aibot:desktop:save-settings', (_event, patch) => writeDesktopSettings(patch))
+ipcMain.handle('aibot:desktop:set-window-preset', (_event, preset) => setWindowPreset(preset))
+ipcMain.handle('aibot:desktop:open-data-folder', () => shell.openPath(path.join(app.getPath('userData'), 'data')))
+ipcMain.handle('aibot:desktop:open-logs-folder', () => shell.openPath(path.join(app.getPath('userData'), 'logs')))
+ipcMain.handle('aibot:desktop:get-paths', () => ({
+  userData: app.getPath('userData'),
+  data: path.join(app.getPath('userData'), 'data'),
+  logs: path.join(app.getPath('userData'), 'logs'),
+  workspace: readDesktopSettings().workspacePath
+}))
+ipcMain.handle('aibot:desktop:choose-workspace', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory', 'createDirectory'] })
+  if (result.canceled || !result.filePaths[0]) return null
+  return writeDesktopSettings({ workspacePath: result.filePaths[0] }).workspacePath
+})
+\napp.setName('AIBOT Agent')
 app.setAppUserModelId('com.aibot.agent')
 const hasLock = app.requestSingleInstanceLock()
 if (!hasLock) app.quit()

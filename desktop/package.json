@@ -52,7 +52,7 @@
       "artifactName": "AIBOT-Agent-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
-      "oneClick": false,
+      "installerIcon": "assets/aibot-app-icon.ico",\n      "uninstallerIcon": "assets/aibot-app-icon.ico",\n      "installerHeaderIcon": "assets/aibot-app-icon.ico",\n      "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
