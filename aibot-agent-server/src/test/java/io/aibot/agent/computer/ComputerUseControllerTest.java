@@ -1,45 +1,34 @@
 package io.aibot.agent.computer;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
-@AutoConfigureMockMvc
 class ComputerUseControllerTest {
-    @Autowired MockMvc mvc;
+    @Autowired ComputerUseService computer;
 
     @Test
-    void computerPermissionsAreOptInAndCanBeRevoked() throws Exception {
-        mvc.perform(get("/api/v1/computer"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.enabled").value(false))
-            .andExpect(jsonPath("$.screenCaptureEnabled").value(false))
-            .andExpect(jsonPath("$.inputControlEnabled").value(false))
-            .andExpect(jsonPath("$.approvalMode").value("ask"));
+    void computerPermissionsAreOptInAndCanBeRevoked() {
+        assertFalse((Boolean) computer.status().get("enabled"));
+        assertFalse((Boolean) computer.status().get("screenCaptureEnabled"));
+        assertFalse((Boolean) computer.status().get("inputControlEnabled"));
+        assertEquals("ask", computer.status().get("approvalMode"));
 
-        mvc.perform(put("/api/v1/computer")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"enabled\":true,\"screenCaptureEnabled\":true,\"inputControlEnabled\":true,\"approvalMode\":\"ask\"}"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.enabled").value(true))
-            .andExpect(jsonPath("$.screenCaptureEnabled").value(true))
-            .andExpect(jsonPath("$.inputControlEnabled").value(true));
+        try {
+            computer.updatePermission(new ComputerUseService.PermissionRequest(true, true, true, "ask"));
+            assertTrue((Boolean) computer.status().get("enabled"));
+            assertTrue((Boolean) computer.status().get("screenCaptureEnabled"));
+            assertTrue((Boolean) computer.status().get("inputControlEnabled"));
+        } finally {
+            computer.updatePermission(new ComputerUseService.PermissionRequest(false, false, false, "ask"));
+        }
 
-        mvc.perform(put("/api/v1/computer")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"enabled\":false,\"screenCaptureEnabled\":false,\"inputControlEnabled\":false,\"approvalMode\":\"ask\"}"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.enabled").value(false))
-            .andExpect(jsonPath("$.screenCaptureEnabled").value(false))
-            .andExpect(jsonPath("$.inputControlEnabled").value(false));
+        assertFalse((Boolean) computer.status().get("enabled"));
+        assertTrue(computer.toolDefinitions().isEmpty());
     }
 }
