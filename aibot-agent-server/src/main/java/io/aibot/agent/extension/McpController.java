@@ -17,10 +17,15 @@ public class McpController {
     private final JdbcTemplate jdbc;
     private final LocalSecretCipher cipher;
     private final ObjectMapper mapper;
+    private final BuiltinMcpTools builtin;
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
-    public McpController(JdbcTemplate jdbc,LocalSecretCipher cipher,ObjectMapper mapper){this.jdbc=jdbc;this.cipher=cipher;this.mapper=mapper;}
+    public McpController(JdbcTemplate jdbc,LocalSecretCipher cipher,ObjectMapper mapper,BuiltinMcpTools builtin){this.jdbc=jdbc;this.cipher=cipher;this.mapper=mapper;this.builtin=builtin;}
     public record Connection(String name,String url,String token){}
-    @GetMapping public List<Map<String,Object>> list(){return jdbc.queryForList("SELECT id,name,url FROM mcp_connections ORDER BY name");}
+    @GetMapping public List<Map<String,Object>> list(){
+        List<Map<String,Object>> items=new ArrayList<>();
+        items.add(Map.of("id","builtin","name","AIBOT 内置工具","url","本地运行 · 无需授权","builtin",true));
+        items.addAll(jdbc.queryForList("SELECT id,name,url FROM mcp_connections ORDER BY name"));return items;
+    }
     @PostMapping public Map<String,String> create(@RequestBody Connection input){
         if(input.name()==null||input.name().isBlank()||input.name().length()>100)throw bad("连接器名称不合法");
         endpoint(input.url());
@@ -30,6 +35,16 @@ public class McpController {
     }
     @DeleteMapping("/{id}") public Map<String,Boolean> delete(@PathVariable String id){jdbc.update("DELETE FROM mcp_connections WHERE id=?",id);return Map.of("success",true);}
     @PostMapping("/{id}/discover") public JsonNode discover(@PathVariable String id){
+        if("builtin".equals(id))return mapper.valueToTree(builtin.list());
+        return remote(id,"tools/list",Map.of());
+    }
+    public record ToolCall(String name,JsonNode arguments){}
+    @PostMapping("/{id}/call") public JsonNode call(@PathVariable String id,@RequestBody ToolCall input){
+        if(input.name()==null||input.name().isBlank()||input.arguments()==null||!input.arguments().isObject())throw bad("工具名称或参数不合法");
+        if("builtin".equals(id))return mapper.valueToTree(builtin.call(input.name(),input.arguments()));
+        return remote(id,"tools/call",Map.of("name",input.name(),"arguments",input.arguments()));
+    }
+    private JsonNode remote(String id,String method,Map<String,Object> params){
         var rows=jdbc.queryForList("SELECT url,secret FROM mcp_connections WHERE id=?",id);
         if(rows.isEmpty())throw bad("连接器不存在");
         URI uri=endpoint((String)rows.getFirst().get("url"));
@@ -44,8 +59,9 @@ public class McpController {
             try{
                 var notice=send(uri,token,session,version,Map.of("jsonrpc","2.0","method","notifications/initialized"));
                 if(notice.statusCode()>=300)throw bad("MCP 初始化通知失败");
-                var result=parse(send(uri,token,session,version,Map.of("jsonrpc","2.0","id",2,"method","tools/list","params",Map.of())),2);
-                if(result.has("error")||!result.path("result").path("tools").isArray())throw bad("无法获取 MCP 工具列表");
+                var result=parse(send(uri,token,session,version,Map.of("jsonrpc","2.0","id",2,"method",method,"params",params)),2);
+                if(result.has("error")||!result.has("result"))throw bad("MCP 工具请求失败");
+                if("tools/list".equals(method)&&!result.path("result").path("tools").isArray())throw bad("无法获取 MCP 工具列表");
                 return result.path("result");
             }finally{
                 if(session!=null)try{var b=HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).header("Mcp-Session-Id",session).header("MCP-Protocol-Version",version).DELETE();if(!token.isBlank())b.header("Authorization","Bearer "+token);http.send(b.build(),HttpResponse.BodyHandlers.discarding());}catch(Exception ignored){}
