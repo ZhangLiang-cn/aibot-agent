@@ -28,12 +28,19 @@ function resourcePath(...parts) {
     : path.join(__dirname, ...parts)
 }
 
+function writeBackendLog(chunk) {
+  if (backendLog && !backendLog.destroyed && !backendLog.writableEnded) {
+    backendLog.write(chunk)
+  }
+}
+
 function startBackend() {
   const dataDir = path.join(app.getPath('userData'), 'data')
   const logDir = path.join(app.getPath('userData'), 'logs')
   fs.mkdirSync(dataDir, { recursive: true })
   fs.mkdirSync(logDir, { recursive: true })
   backendLog = fs.createWriteStream(path.join(logDir, 'backend.log'), { flags: 'a' })
+  backendLog.on('error', error => console.error('[launcher] Log stream error:', error))
 
   const javaExecutable = app.isPackaged
     ? resourcePath('jre', 'bin', 'java.exe')
@@ -57,14 +64,19 @@ function startBackend() {
       SERVER_PORT: String(PORT),
       JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
     },
-    stdio: ['ignore', backendLog, backendLog]
+    // Spawn only accepts stdio modes/file descriptors here. Keep the log WriteStream
+    // in the parent process and forward child output through ordinary pipes.
+    stdio: ['ignore', 'pipe', 'pipe']
   })
 
+  backendProcess.stdout?.on('data', chunk => writeBackendLog(chunk))
+  backendProcess.stderr?.on('data', chunk => writeBackendLog(chunk))
+
   backendProcess.on('error', error => {
-    backendLog?.write(`\n[launcher] Backend process error: ${error.message}\n`)
+    writeBackendLog(`\n[launcher] Backend process error: ${error.message}\n`)
   })
   backendProcess.on('exit', (code, signal) => {
-    backendLog?.write(`\n[launcher] Backend exited: code=${code}, signal=${signal}\n`)
+    writeBackendLog(`\n[launcher] Backend exited: code=${code}, signal=${signal}\n`)
     if (!isQuitting && mainWindow && !mainWindow.isDestroyed()) {
       dialog.showErrorBox('AIBOT Agent 服务已停止', '本地服务意外退出。可以查看应用数据目录中的 logs/backend.log。')
     }
