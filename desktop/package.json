@@ -1,0 +1,39 @@
+{
+  "name": "aibot-agent-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "AIBOT Agent Windows desktop launcher",
+  "main": "main.cjs",
+  "scripts": {
+    "dist:win": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "38.2.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.aibot.agent",
+    "productName": "AIBOT Agent",
+    "directories": { "output": "dist" },
+    "files": ["main.cjs", "package.json"],
+    "extraResources": [
+      { "from": "runtime/jre", "to": "jre" },
+      { "from": "backend", "to": "backend" }
+    ],
+    "asar": true,
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "AIBOT-Agent-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AIBOT Agent",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    }
+  }
+}
