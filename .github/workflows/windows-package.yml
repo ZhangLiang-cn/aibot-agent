@@ -156,7 +156,16 @@ jobs:
           if (-not (Test-Path $sentinel)) { throw "新版首次启动后用户数据未保留" }
           Get-Process -Name "AIBOT Agent" -ErrorAction SilentlyContinue | Stop-Process -Force
 
+      - name: 记录安装包验收结果与校验值
+        shell: pwsh
+        run: |
+          $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          $file = Get-Item "desktop/dist/AIBOT-Agent-Setup-$version-x64.exe"
+          $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
+          @("## Windows 安装包验收", "安装、覆盖升级哨兵文件、启动、接口及 UI 回归已通过。", "文件：$($file.Name)", "字节数：$($file.Length)", "SHA256：$hash", "此记录不代表产物上传或 Release 发布成功。") | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+
       - name: 保存已验收安装包与界面截图（不自动发布）
+        id: validated_artifact
         uses: actions/upload-artifact@v4
         with:
           name: aibot-windows-validated
@@ -164,3 +173,11 @@ jobs:
             desktop/dist/AIBOT-Agent-Setup-*-x64.exe
             artifacts/aibot-ui/
           if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+      - name: 记录产物上传失败
+        if: ${{ failure() && steps.validated_artifact.outcome == 'failure' }}
+        shell: pwsh
+        run: |
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "产物上传失败：请检查上传日志及 Actions 存储配额。安装包不可交付，未发布 Release。" -Encoding UTF8
