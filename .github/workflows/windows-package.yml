@@ -64,7 +64,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run dist:win
 
-      - name: 安装 V0.6.0 并验证 V0.7.0 覆盖升级、数据保留与电脑权限默认关闭
+      - name: 安装 V0.7.0 并验证 V0.7.1 覆盖升级、数据保留与电脑权限默认关闭
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,9 +94,24 @@ jobs:
           gh release download "v$previousVersion" --repo $env:GITHUB_REPOSITORY --pattern "AIBOT-Agent-Setup-$previousVersion-x64.exe" --dir $previousDir
           if ($LASTEXITCODE -ne 0) { throw "无法下载 V$previousVersion 基线安装包，不能完成覆盖升级验收" }
           $oldInstaller = Join-Path $previousDir "AIBOT-Agent-Setup-$previousVersion-x64.exe"
-          Start-Process -FilePath $oldInstaller -Wait -ArgumentList @("/S", "/D=$installDir")
+          $oldInstallProcess = Start-Process -FilePath $oldInstaller -Wait -PassThru -ArgumentList @("/S", "/D=$installDir")
+          if ($oldInstallProcess.ExitCode -ne 0) { throw "V$previousVersion 安装程序退出码异常：$($oldInstallProcess.ExitCode)" }
           $exe = Join-Path $installDir "AIBOT Agent.exe"
-          if (-not (Test-Path $exe)) { throw "旧版安装程序未生成桌面主程序" }
+          if (-not (Test-Path $exe)) {
+            # 不同 NSIS 版本可能将应用安装到用户 Programs 目录；优先查找实际安装结果，再用其目录执行覆盖升级。
+            $searchRoots = @($installDir, (Join-Path $env:LOCALAPPDATA "Programs"), $env:LOCALAPPDATA) | Where-Object { Test-Path $_ }
+            $installedExe = Get-ChildItem -Path $searchRoots -Filter "AIBOT Agent.exe" -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($installedExe) {
+              $exe = $installedExe.FullName
+              $installDir = $installedExe.DirectoryName
+            }
+          }
+          if (-not (Test-Path $exe)) {
+            Write-Host "旧版安装程序退出码：$($oldInstallProcess.ExitCode)"
+            Write-Host "目标安装目录：$installDir"
+            Get-ChildItem -Path $previousDir,$installDir -Force -Recurse -ErrorAction SilentlyContinue | Select-Object -First 60 FullName | Format-Table -AutoSize
+            throw "V$previousVersion 安装程序未生成桌面主程序，无法执行覆盖升级验证"
+          }
 
           # 不启动旧版桌面进程；直接在其用户数据目录写入哨兵文件，避免 CI 桌面会话差异干扰升级验收。
           # 随后安装新版并启动新版，验证覆盖升级保留原数据且新版服务可用。
