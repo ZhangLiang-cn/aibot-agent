@@ -27,5 +27,7 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      - name: Validate Docker Compose configuration
+        run: docker compose --env-file .env.example config --quiet
       - name: Verify Maven reactor
         run: mvn --batch-mode --no-transfer-progress clean verify

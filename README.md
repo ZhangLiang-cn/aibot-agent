@@ -42,7 +42,8 @@ Prerequisites: JDK 25, Maven 3.9+, Docker Engine and Docker Compose v2.
 cp .env.example .env
 docker compose up -d
 mvn -B clean verify
-mvn -pl aibot-agent-server -am spring-boot:run
+mvn -B -pl aibot-agent-server -am package
+java -jar aibot-agent-server/target/aibot-agent-server-0.1.0-SNAPSHOT.jar
 ```
 
 Verify:
