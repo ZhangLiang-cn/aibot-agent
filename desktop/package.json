@@ -19,6 +19,7 @@
     },
     "files": [
       "main.cjs",
+      "preload.cjs",
       "package.json"
     ],
     "extraResources": [
@@ -31,16 +32,13 @@
         "to": "backend"
       },
       {
-        "from": "assets/aibot-tray.png",
-        "to": "aibot-tray.png"
-      },
-      {
-        "from": "assets/aibot-tray.ico",
+        "from": "assets/aibot-app-icon.ico",
         "to": "aibot.ico"
       }
     ],
     "asar": true,
     "win": {
+      "icon": "assets/aibot-app-icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -52,7 +50,10 @@
       "artifactName": "AIBOT-Agent-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
-      "installerIcon": "assets/aibot-app-icon.ico",\n      "uninstallerIcon": "assets/aibot-app-icon.ico",\n      "installerHeaderIcon": "assets/aibot-app-icon.ico",\n      "oneClick": false,
+      "installerIcon": "assets/aibot-app-icon.ico",
+      "uninstallerIcon": "assets/aibot-app-icon.ico",
+      "installerHeaderIcon": "assets/aibot-app-icon.ico",
+      "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

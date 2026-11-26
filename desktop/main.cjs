@@ -39,7 +39,7 @@ function readDesktopSettings() {
 
 function writeDesktopSettings(patch) {
   const current = readDesktopSettings()
-  const allowed = ['fontSize', 'uiScale', 'density', 'theme', 'windowPreset', 'rememberWindowSize', 'closeToTray', 'startOnLogin', 'workspacePath']
+  const allowed = ['fontSize', 'uiScale', 'density', 'theme', 'windowPreset', 'rememberWindowSize', 'closeToTray', 'startOnLogin', 'workspacePath', 'windowBounds']
   for (const key of allowed) {
     if (Object.prototype.hasOwnProperty.call(patch || {}, key)) current[key] = patch[key]
   }
@@ -117,7 +117,8 @@ ipcMain.handle('aibot:desktop:choose-workspace', async () => {
   if (result.canceled || !result.filePaths[0]) return null
   return writeDesktopSettings({ workspacePath: result.filePaths[0] }).workspacePath
 })
-\napp.setName('AIBOT Agent')
+
+app.setName('AIBOT Agent')
 app.setAppUserModelId('com.aibot.agent')
 const hasLock = app.requestSingleInstanceLock()
 if (!hasLock) app.quit()
@@ -156,6 +157,7 @@ function startBackend() {
   backendProcess = spawn(javaExecutable, [
     '-Dfile.encoding=UTF-8',
     '-Djava.net.useSystemProxies=true',
+    '-Djava.awt.headless=false',
     `-Dserver.port=${PORT}`,
     '-jar',
     jarPath
@@ -245,28 +247,37 @@ function createTray() {
 }
 
 function createWindow() {
+  const bounds = initialWindowBounds()
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 920,
-    minWidth: 1024,
-    minHeight: 700,
+    ...bounds,
+    minWidth: Math.min(820, screen.getPrimaryDisplay().workArea.width),
+    minHeight: Math.min(580, screen.getPrimaryDisplay().workArea.height),
     show: false,
     title: 'AIBOT Agent',
     icon: resourcePath('aibot.ico'),
     backgroundColor: '#f4f7fb',
     autoHideMenuBar: true,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
     }
   })
 
-  mainWindow.once('ready-to-show', () => mainWindow.show())
+  mainWindow.once('ready-to-show', () => {
+    if (readDesktopSettings().windowPreset === 'maximized') mainWindow.maximize()
+    mainWindow.show()
+  })
+  mainWindow.on('resize', () => { clearTimeout(windowSaveTimer); windowSaveTimer = setTimeout(saveWindowBounds, 350) })
+  mainWindow.on('move', () => { clearTimeout(windowSaveTimer); windowSaveTimer = setTimeout(saveWindowBounds, 350) })
   mainWindow.on('close', event => {
-    if (!isQuitting) {
+    if (!isQuitting && readDesktopSettings().closeToTray) {
       event.preventDefault()
       mainWindow.hide()
+    } else if (!isQuitting) {
+      isQuitting = true
+      app.quit()
     }
   })
   mainWindow.on('closed', () => { mainWindow = null })
