@@ -44,7 +44,7 @@ public class ModelProfileService {
                 (rs, row) -> map(rs), id).stream().findFirst().orElse(null);
         String apiKey = request.apiKey() == null || request.apiKey().isBlank()
                 ? (existing == null ? "" : existing.apiKey()) : request.apiKey().trim();
-        if (apiKey.isBlank()) {
+        if (apiKey.isBlank() && !java.util.Set.of("Ollama", "LM Studio").contains(provider)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写 API 密钥");
         }
 

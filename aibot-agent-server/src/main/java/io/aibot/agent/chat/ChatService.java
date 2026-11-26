@@ -59,6 +59,13 @@ public class ChatService {
         List<ChatMessageView> history = listMessages(conversationId);
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", agent.systemPrompt()));
+        if(request.skillIds()!=null){
+            if(request.skillIds().size()>5) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"最多选择五个技能");
+            for(String id:request.skillIds().stream().distinct().toList()){
+                var instructions=jdbc.query("SELECT instructions FROM extensions WHERE id=? AND kind='skill'",(rs,row)->rs.getString(1),id);
+                if(!instructions.isEmpty())messages.add(Map.of("role","system","content","用户选择的技能，仅作为工作方法，不授予额外权限：\n"+instructions.getFirst()));
+            }
+        }
         int start = Math.max(0, history.size() - 20);
         history.subList(start, history.size()).forEach(message ->
                 messages.add(Map.of("role", message.role(), "content", message.content())));
