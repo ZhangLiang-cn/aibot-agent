@@ -1,4 +1,5 @@
  <script setup>
+import { providers } from './providers.js'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import {
   Activity, ArrowRight, ArrowUpRight, Bot, BrainCircuit, Check, ChevronDown,
@@ -15,7 +16,7 @@ const conversations = ref([])
 const messages = ref([])
 const selectedAgentId = ref('')
 const conversationId = ref(null)
-const status = ref({ status: '正在连接', version: '0.2.0', javaVersion: '—' })
+const status = ref({ status: '正在连接', version: '0.3.0', javaVersion: '—' })
 const loading = ref(true)
 const chatLoading = ref(false)
 const chatInput = ref('')
@@ -24,6 +25,22 @@ const chatScroll = ref(null)
 const toast = ref('')
 let toastTimer
 
+const extensions=ref([]),selectedSkillIds=ref([]),marketTab=ref('skill'),marketSearch=ref(''),providerSearch=ref(''),showAdvanced=ref(false),uploadInput=ref(null)
+const connections=ref([]),mcpResults=ref({}),mcpBusy=ref('')
+const mcpDraft=reactive({name:'',url:'',token:''})
+const marketItems=computed(()=>extensions.value.filter(x=>x.kind===marketTab.value&&(x.name+x.description).includes(marketSearch.value)))
+const shownProviders=computed(()=>providers.filter(x=>(x.name+x.group+x.desc).toLowerCase().includes(providerSearch.value.toLowerCase())))
+async function refreshExtensions(){try{extensions.value=await api('/api/v1/extensions');connections.value=await api('/api/v1/mcp')}catch(e){notify(e.message)}}
+async function importExtension(event){
+  const file=event.target.files?.[0];if(!file)return
+  try{const body=new FormData();body.append('file',file);body.append('kind',marketTab.value);const r=await fetch('/api/v1/extensions/import',{method:'POST',body});const data=await r.json();if(!r.ok)throw new Error(data.message||'导入失败');await refreshExtensions();notify('已导入：'+data.name+'（文本指令）')}catch(e){notify(e.message)}finally{event.target.value=''}
+}
+async function removeExtension(item){if(!confirm('删除扩展「'+item.name+'」？'))return;try{await api('/api/v1/extensions/'+item.id,{method:'DELETE'});selectedSkillIds.value=selectedSkillIds.value.filter(id=>id!==item.id);await refreshExtensions()}catch(e){notify(e.message)}}
+function useExtension(item){if(item.kind==='expert'){resetAgentDraft();agentDraft.name=item.name;agentDraft.description=item.description;agentDraft.systemPrompt=item.instructions}else{if(!selectedSkillIds.value.includes(item.id)){if(selectedSkillIds.value.length>=5){notify('最多选择五个技能');return}selectedSkillIds.value.push(item.id)}go('chat');notify('已选择技能，下次发送时生效')}}
+async function saveMcp(){try{await api('/api/v1/mcp',{method:'POST',body:JSON.stringify(mcpDraft)});Object.assign(mcpDraft,{name:'',url:'',token:''});await refreshExtensions();notify('连接器已保存')}catch(e){notify(e.message)}}
+async function discoverMcp(item){mcpBusy.value=item.id;try{const data=await api('/api/v1/mcp/'+item.id+'/discover',{method:'POST',body:'{}'});mcpResults.value={...mcpResults.value,[item.id]:data.tools||[]};notify('已获取工具列表')}catch(e){notify(e.message)}finally{mcpBusy.value=''}}
+async function deleteMcp(item){if(!confirm('删除连接器「'+item.name+'」？'))return;try{await api('/api/v1/mcp/'+item.id,{method:'DELETE'});await refreshExtensions()}catch(e){notify(e.message)}}
+function applyProvider(p){resetModelDraft();Object.assign(modelDraft,{name:p.name,provider:p.name,baseUrl:p.url,model:p.model});showAdvanced.value=false}
 const modelModal = ref(false)
 const agentModal = ref(false)
 const editingModelId = ref(null)
@@ -43,8 +60,8 @@ const navigation = [
   { id: 'chat', label: '对话中心', icon: MessageSquareText, group: '工作空间' },
   { id: 'agents', label: '智能体', icon: Bot, group: '构建与管理' },
   { id: 'models', label: '模型中心', icon: Cpu, group: '构建与管理' },
-  { id: 'tasks', label: '任务中心', icon: Workflow, group: '构建与管理' },
-  { id: 'tools', label: '技能与工具', icon: Puzzle, group: '构建与管理' },
+  { id: 'tasks', label: '工作任务', icon: Workflow, group: '构建与管理' },
+  { id: 'tools', label: '专家与技能商店', icon: Puzzle, group: '构建与管理' },
   { id: 'settings', label: '系统设置', icon: Settings2, group: '系统' }
 ]
 const pageTitle = computed(() => navigation.find(item => item.id === activePage.value)?.label || '工作台')
@@ -121,7 +138,7 @@ async function sendMessage() {
     const response = await fetch('/api/v1/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
-      body: JSON.stringify({ agentId: selectedAgent.value.id, conversationId: conversationId.value, message: text })
+      body: JSON.stringify({ agentId: selectedAgent.value.id, conversationId: conversationId.value, message: text, skillIds: selectedSkillIds.value })
     })
     if (!response.ok) {
       const error = await response.json().catch(() => ({}))
@@ -169,6 +186,7 @@ async function sendMessage() {
 }
 async function loadConversations() { conversations.value = await api('/api/v1/conversations?limit=30') }
 function resetModelDraft(model = null) {
+  showAdvanced.value = !!model
   editingModelId.value = model?.id || null
   Object.assign(modelDraft, {
     name: model?.name || '默认模型', provider: model?.provider || 'OpenAI 兼容接口',
@@ -237,7 +255,7 @@ function formatTime(value) {
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
-onMounted(loadAll)
+onMounted(() => {loadAll();refreshExtensions()})
 </script>
 
 <template>
@@ -267,7 +285,7 @@ onMounted(loadAll)
         <div class="status-line"><span class="status-dot" :class="{ online: status.status === '运行正常' }"></span><span>{{ status.status }}</span><span class="status-version">V{{ status.version }}</span></div>
         <div class="status-foot"><ShieldCheck :size="13" /> 本地数据 · 独立存储</div>
       </div>
-      <div class="sidebar-user"><div class="user-avatar">张</div><div class="user-copy"><strong>本地用户</strong><small>个人版</small></div><MoreHorizontal :size="18" /></div>
+      <div class="sidebar-user"><div class="user-avatar">我</div><div class="user-copy"><strong>本地用户</strong><small>个人版</small></div><MoreHorizontal :size="18" /></div>
     </aside>
 
     <main class="main-area">
@@ -279,53 +297,22 @@ onMounted(loadAll)
         <div class="topbar-actions">
           <div class="runtime-pill"><span class="status-dot" :class="{ online: status.status === '运行正常' }"></span>{{ status.status }}</div>
           <button class="icon-button" title="刷新数据" @click="loadAll"><RefreshCw :size="17" /></button>
-          <button class="top-avatar">张</button>
+          <button class="top-avatar">我</button>
         </div>
       </header>
 
       <div class="page-content">
-        <section v-if="activePage === 'home'" class="page-section">
-          <div class="page-heading">
-            <div><div class="eyebrow">个人智能体工作空间</div><h1>让工作，从对话开始。</h1><p>创建你的智能体，连接模型，让 AI 真正参与工作。</p></div>
-            <button class="primary-button" @click="startChat()"><MessageCircle :size="17" /> 开始对话 <ArrowRight :size="16" /></button>
-          </div>
-          <div class="hero-panel">
-            <div class="hero-content">
-              <div class="hero-kicker"><Sparkles :size="14" /> 智能体运行平台</div>
-              <h2>不止于聊天，<br /><span>让智能体开始执行。</span></h2>
-              <p>在一个工作空间中管理模型、智能体与任务。你的配置和数据保存在本地。</p>
-              <div class="hero-actions"><button class="hero-button" @click="startChat()"><MessageSquareText :size="16" /> 进入对话中心</button><button class="hero-link" @click="go('agents')">管理智能体 <ArrowUpRight :size="15" /></button></div>
-            </div>
-            <div class="hero-visual"><div class="orb orb-one"></div><div class="orb orb-two"></div><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="core-node"><BrainCircuit :size="38" /></div><div class="float-node node-a"><Bot :size="18" /><span>智能体</span></div><div class="float-node node-b"><Cpu :size="18" /><span>模型</span></div><div class="float-node node-c"><Zap :size="18" /><span>执行</span></div></div>
-          </div>
-          <div class="section-title-row"><div><h3>运行概览</h3><p>当前工作空间的基础配置</p></div><span class="subtle-label">实时数据</span></div>
-          <div class="stats-grid">
-            <div class="stat-card"><div class="stat-icon icon-blue"><Bot :size="19" /></div><div class="stat-label">智能体</div><div class="stat-value">{{ agents.length }}<small>个</small></div><div class="stat-foot">已创建的智能体</div></div>
-            <div class="stat-card"><div class="stat-icon icon-violet"><Cpu :size="19" /></div><div class="stat-label">可用模型</div><div class="stat-value">{{ activeModelCount }}<small>个</small></div><div class="stat-foot">已启用的模型配置</div></div>
-            <div class="stat-card"><div class="stat-icon icon-cyan"><MessageSquareText :size="19" /></div><div class="stat-label">历史会话</div><div class="stat-value">{{ conversations.length }}<small>个</small></div><div class="stat-foot">保存在本地数据库</div></div>
-            <div class="stat-card"><div class="stat-icon icon-green"><Activity :size="19" /></div><div class="stat-label">运行状态</div><div class="stat-value stat-status">{{ status.status === '运行正常' ? '正常' : '待检查' }}</div><div class="stat-foot">Java {{ status.javaVersion }} · 服务端</div></div>
-          </div>
-          <div class="dashboard-columns">
-            <div class="panel-card quick-panel"><div class="panel-heading"><div><h3>快速开始</h3><p>完成以下配置即可开始使用</p></div><Sparkles :size="18" class="heading-spark" /></div>
-              <div class="quick-list">
-                <button class="quick-item" @click="go('models')"><div class="quick-icon"><Cpu :size="18" /></div><div><strong>连接一个模型</strong><small>配置 API 地址、密钥和模型名称</small></div><ArrowRight :size="16" /></button>
-                <button class="quick-item" @click="go('agents')"><div class="quick-icon"><Bot :size="18" /></div><div><strong>创建你的智能体</strong><small>设置角色、职责和默认模型</small></div><ArrowRight :size="16" /></button>
-                <button class="quick-item" @click="startChat()"><div class="quick-icon"><MessageSquareText :size="18" /></div><div><strong>开始第一次对话</strong><small>让智能体理解并处理你的任务</small></div><ArrowRight :size="16" /></button>
-              </div>
-            </div>
-            <div class="panel-card recent-panel"><div class="panel-heading"><div><h3>最近会话</h3><p>继续上次的工作</p></div><button class="text-button" @click="go('chat')">全部会话 <ArrowRight :size="14" /></button></div>
-              <div v-if="conversations.length" class="recent-list">
-                <button v-for="item in conversations.slice(0, 4)" :key="item.id" class="recent-item" @click="loadConversation(item)"><div class="recent-avatar"><MessageSquareText :size="16" /></div><div class="recent-copy"><strong>{{ item.title }}</strong><small>{{ agents.find(a => a.id === item.agentId)?.name || '智能体' }} · {{ formatTime(item.updatedAt) }}</small></div><ArrowUpRight :size="15" /></button>
-              </div>
-              <div v-else class="empty-recent"><div class="empty-icon"><MessageSquareText :size="22" /></div><strong>还没有会话</strong><span>创建智能体并开始第一次对话</span></div>
-            </div>
-          </div>
-        </section>
-
-        <section v-else-if="activePage === 'models'" class="page-section">
+        <section v-if="activePage === 'home'" class="page-section new-home">
+  <div class="home-intro"><div class="home-orb"><Sparkles :size="32"/></div><h1>今天，想完成什么？</h1><p>连接你的模型与专业能力，开启新的工作。</p></div>
+  <div class="home-composer"><textarea v-model="chatInput" rows="3" placeholder="描述你想完成的工作……"></textarea><div class="home-composer-bottom"><button class="secondary-button" @click="go('tools')"><Puzzle :size="17"/> 选择专家与技能</button><button class="primary-button" @click="startChat()"><ArrowRight :size="18"/> 开始对话</button></div></div>
+  <div class="home-shortcuts"><button @click="go('models')"><Cpu :size="23"/><strong>连接模型</strong><span>选择厂商，填写密钥</span></button><button @click="go('agents')"><Bot :size="23"/><strong>创建专家</strong><span>配置专属智能体</span></button><button @click="go('tools')"><Puzzle :size="23"/><strong>探索技能</strong><span>内置及本地扩展</span></button></div>
+  <div class="section-title-row"><h3>最近对话</h3><button class="text-button" @click="go('chat')">全部会话 <ArrowRight :size="14"/></button></div>
+  <div class="panel-card home-recent"><button v-for="item in conversations.slice(0,5)" :key="item.id" class="recent-item" @click="loadConversation(item)"><MessageSquareText :size="17"/><div class="recent-copy"><strong>{{item.title}}</strong><small>{{formatTime(item.updatedAt)}}</small></div><ArrowUpRight :size="16"/></button><p v-if="!conversations.length">还没有历史会话</p></div>
+</section>
+<section v-else-if="activePage === 'models'" class="page-section">
           <div class="page-heading compact-heading"><div><div class="eyebrow">模型服务</div><h1>模型中心</h1><p>统一管理模型 API 配置，支持 OpenAI 兼容接口及自定义服务地址。</p></div><button class="primary-button" @click="resetModelDraft()"><Plus :size="17" /> 添加模型</button></div>
           <div class="info-banner"><ShieldCheck :size="18" /><div><strong>密钥本地加密保存</strong><span>API 密钥使用 AES-GCM 加密后存储在本机，不会在模型列表中显示。</span></div></div>
-          <div v-if="models.length" class="model-grid">
+          <div class="section-title-row"><h3>模型厂商</h3><input class="search-field" v-model="providerSearch" placeholder="搜索厂商"/></div><div class="provider-grid"><button v-for="p in shownProviders" :key="p.name" class="provider-card" @click="applyProvider(p)"><div class="provider-mark">{{p.name.slice(0,1)}}</div><div><strong>{{p.name}}</strong><small>{{p.desc}}</small></div><Plus :size="17"/></button></div><div class="section-title-row"><h3>我的模型配置</h3></div><div v-if="models.length" class="model-grid">
             <article v-for="model in models" :key="model.id" class="model-card">
               <div class="model-card-top"><div class="model-logo"><Cpu :size="21" /></div><span class="model-state" :class="{ disabled: !model.enabled }"><i></i>{{ model.enabled ? '已启用' : '已停用' }}</span><button class="icon-button" @click="resetModelDraft(model)"><MoreHorizontal :size="18" /></button></div>
               <div class="model-name">{{ model.name }}</div><div class="model-id">{{ model.model }}</div>
@@ -368,10 +355,10 @@ onMounted(loadAll)
               <div v-if="!messages.length" class="chat-welcome"><div class="welcome-mark"><Sparkles :size="28" /></div><h2>{{ selectedAgent ? '有什么可以帮你？' : '先选择一个智能体' }}</h2><p>{{ selectedAgent ? '描述你要完成的工作，智能体会根据角色指令和模型配置进行回答。' : '创建智能体并为它配置模型，就可以开始对话。' }}</p>
                 <div v-if="selectedAgent" class="suggestion-grid"><button @click="chatInput = '帮我梳理一个完整的项目实施方案'">梳理项目实施方案 <ArrowUpRight :size="14" /></button><button @click="chatInput = '帮我分析这个问题，并给出可执行的解决步骤'">分析问题并给出步骤 <ArrowUpRight :size="14" /></button><button @click="chatInput = '把我的想法整理成一份清晰的执行计划'">整理执行计划 <ArrowUpRight :size="14" /></button></div>
               </div>
-              <div v-for="(message, index) in messages" :key="index" class="message-row" :class="message.role"><div class="message-avatar">{{ message.role === 'user' ? '张' : (selectedAgent?.avatar || '✦') }}</div><div class="message-body"><div class="message-author">{{ message.role === 'user' ? '我' : (selectedAgent?.name || '智能体') }}</div><div class="message-content">{{ message.content }}<span v-if="message.role === 'assistant' && chatLoading && index === messages.length - 1" class="typing-cursor"></span></div></div></div>
+              <div v-for="(message, index) in messages" :key="index" class="message-row" :class="message.role"><div class="message-avatar">{{ message.role === 'user' ? '我' : (selectedAgent?.avatar || '✦') }}</div><div class="message-body"><div class="message-author">{{ message.role === 'user' ? '我' : (selectedAgent?.name || '智能体') }}</div><div class="message-content">{{ message.content }}<span v-if="message.role === 'assistant' && chatLoading && index === messages.length - 1" class="typing-cursor"></span></div></div></div>
               <div v-if="chatLoading && messages[messages.length - 1]?.role !== 'assistant'" class="thinking-line"><LoaderCircle class="spin" :size="15" /> 正在思考...</div>
             </div>
-            <div class="chat-composer-wrap"><div class="composer-box"><textarea v-model="chatInput" rows="1" placeholder="输入你想完成的任务…（Enter 发送，Shift + Enter 换行）" @keydown.enter.exact.prevent="sendMessage"></textarea><div class="composer-bottom"><div class="composer-hints"><span><ShieldCheck :size="13" /> 内容保存在本机</span><span>模型回答可能存在误差</span></div><button class="send-button" :disabled="!chatInput.trim() || chatLoading || !selectedAgent" @click="sendMessage"><Send :size="16" /> 发送</button></div></div><div class="composer-disclaimer">AIBOT Agent · 智能体运行与协作平台</div></div>
+            <div class="chat-composer-wrap"><div class="composer-box"><textarea v-model="chatInput" rows="1" placeholder="输入你想完成的任务…（Enter 发送，Shift + Enter 换行）" @keydown.enter.exact.prevent="sendMessage"></textarea><div v-if="selectedSkillIds.length" class="selected-skills"><button v-for="id in selectedSkillIds" :key="id" @click="selectedSkillIds=selectedSkillIds.filter(x=>x!==id)">{{extensions.find(x=>x.id===id)?.name||'技能'}} <X :size="12"/></button></div><div class="composer-bottom"><div class="composer-hints"><button class="text-button" @click="go('tools')"><Puzzle :size="15"/> 选择技能</button><span><ShieldCheck :size="13" /> 内容保存在本机</span><span>模型回答可能存在误差</span></div><button class="send-button" :disabled="!chatInput.trim() || chatLoading || !selectedAgent" @click="sendMessage"><Send :size="16" /> 发送</button></div></div><div class="composer-disclaimer">AIBOT Agent · 智能体运行与协作平台</div></div>
           </div>
         </section>
 
@@ -381,11 +368,13 @@ onMounted(loadAll)
         </section>
 
         <section v-else-if="activePage === 'tools'" class="page-section">
-          <div class="page-heading compact-heading"><div><div class="eyebrow">扩展中心</div><h1>技能与工具</h1><p>统一管理 Skills、MCP 服务和本地执行工具。</p></div><span class="planned-badge">开发中</span></div>
-          <div class="tool-roadmap-grid"><div class="tool-roadmap-card"><div class="tool-roadmap-icon"><Puzzle :size="23" /></div><h3>技能库 Skills</h3><p>导入技能包、读取 SKILL.md、配置运行权限与版本。</p><span>计划接入</span></div><div class="tool-roadmap-card"><div class="tool-roadmap-icon"><Workflow :size="23" /></div><h3>MCP 工具</h3><p>连接 MCP Server，管理工具列表、输入参数和授权范围。</p><span>计划接入</span></div><div class="tool-roadmap-card"><div class="tool-roadmap-icon"><Terminal :size="23" /></div><h3>本地执行节点</h3><p>浏览器、终端和文件系统执行环境，支持权限确认与审计。</p><span>计划接入</span></div></div>
-        </section>
-
-        <section v-else-if="activePage === 'settings'" class="page-section">
+<div class="page-heading"><div><h1>专家与技能商店</h1><p>发现专业能力，导入自己的扩展，连接外部工具。</p></div></div>
+<div class="market-toolbar"><div class="segmented-tabs"><button v-for="tab in [{id:'skill',name:'技能'},{id:'expert',name:'专家'},{id:'mcp',name:'MCP 连接器'}]" :key="tab.id" :class="{chosen:marketTab===tab.id}" @click="marketTab=tab.id">{{tab.name}}</button></div><input v-if="marketTab!=='mcp'" v-model="marketSearch" class="search-field" placeholder="搜索扩展"/><button v-if="marketTab!=='mcp'" class="primary-button" @click="uploadInput.click()"><Plus :size="16"/> 导入 ZIP</button><input ref="uploadInput" type="file" accept=".zip" hidden @change="importExtension"/></div>
+<div v-if="marketTab!=='mcp'" class="market-grid"><article v-for="item in marketItems" :key="item.id" class="market-card"><div class="market-icon"><component :is="item.kind==='expert'?Bot:Puzzle" :size="25"/></div><span class="market-source">{{item.source}}</span><h3>{{item.name}}</h3><p>{{item.description}}</p><details><summary>查看指令</summary><pre>{{item.instructions}}</pre></details><div class="market-actions"><button class="secondary-button" @click="useExtension(item)">{{item.kind==='expert'?'创建为我的专家':'用于对话'}}</button><button v-if="item.source==='本地导入'" class="icon-button danger-icon" @click="removeExtension(item)"><Trash2 :size="16"/></button></div></article><p v-if="!marketItems.length">没有匹配的扩展</p></div>
+<div v-else class="mcp-area"><div class="panel-card"><h3>添加远程 MCP 连接器</h3><p>支持 Streamable HTTP 传统握手、Bearer Token 与工具发现。当前不自动执行工具。</p><form class="modal-form" @submit.prevent="saveMcp"><label>名称<input v-model="mcpDraft.name" required placeholder="例如：我的文档服务"/></label><label>服务地址<input v-model="mcpDraft.url" required placeholder="https://example.com/mcp"/></label><label>Token（可选）<input v-model="mcpDraft.token" type="password" autocomplete="new-password"/></label><button class="primary-button" type="submit">保存连接器</button></form></div><article v-for="item in connections" :key="item.id" class="panel-card"><h3>{{item.name}}</h3><p>{{item.url}}</p><button class="secondary-button" :disabled="!!mcpBusy" @click="discoverMcp(item)">{{mcpBusy===item.id?'连接中…':'连接并获取工具'}}</button><button class="icon-button danger-icon" @click="deleteMcp(item)"><Trash2 :size="16"/></button><div v-if="mcpResults[item.id]"><p v-if="!mcpResults[item.id].length">服务没有返回工具</p><details v-for="tool in mcpResults[item.id]" :key="tool.name"><summary>{{tool.name}}</summary><p>{{tool.description}}</p><pre>{{JSON.stringify(tool.inputSchema,null,2)}}</pre></details></div></article></div>
+<p class="market-note">导入仅提取文本指令，不运行压缩包脚本或自动加载依赖；请在使用前查看指令。内置技能是文本工作方法，不代表已具备文件生成或浏览器执行能力。</p>
+</section>
+<section v-else-if="activePage === 'settings'" class="page-section">
           <div class="page-heading compact-heading"><div><div class="eyebrow">应用设置</div><h1>系统设置</h1><p>查看本地运行环境与数据存储信息。</p></div></div>
           <div class="settings-layout"><div class="settings-nav"><div class="settings-nav-item active"><Settings2 :size="17" /> 常规设置</div><div class="settings-nav-item"><ShieldCheck :size="17" /> 安全与隐私</div><div class="settings-nav-item"><Database :size="17" /> 数据存储</div></div><div class="settings-content">
             <div class="settings-section"><h3>应用信息</h3><div class="settings-row"><div><strong>应用名称</strong><small>当前桌面应用</small></div><span>AIBOT Agent</span></div><div class="settings-row"><div><strong>应用版本</strong><small>当前运行版本</small></div><span>V{{ status.version }}</span></div><div class="settings-row"><div><strong>运行环境</strong><small>内置 Java 运行时</small></div><span>Java {{ status.javaVersion }}</span></div><div class="settings-row"><div><strong>服务状态</strong><small>本地 API 服务</small></div><span class="setting-status"><i></i>{{ status.status }}</span></div></div>
@@ -399,13 +388,12 @@ onMounted(loadAll)
     <div v-if="modelModal" class="modal-backdrop" @click.self="modelModal = false"><div class="modal-card">
       <div class="modal-header"><div><h2>{{ editingModelId ? '编辑模型配置' : '添加模型配置' }}</h2><p>填写模型服务的连接信息</p></div><button class="icon-button" @click="modelModal = false"><X :size="19" /></button></div>
       <form class="modal-form" @submit.prevent="saveModel">
-        <label>配置名称<input v-model="modelDraft.name" required placeholder="例如：DeepSeek 主力模型" /></label>
-        <label>服务类型<select v-model="modelDraft.provider"><option>OpenAI 兼容接口</option><option>自定义模型服务</option></select></label>
-        <label>API 地址<input v-model="modelDraft.baseUrl" required placeholder="https://api.openai.com/v1" /><small>填写服务根地址，通常以 /v1 结尾</small></label>
-        <label>模型名称<input v-model="modelDraft.model" required placeholder="例如：gpt-4o-mini" /></label>
-        <label>API 密钥<input v-model="modelDraft.apiKey" type="password" :placeholder="editingModelId ? '留空则保留原密钥' : '粘贴 API Key'" :required="!editingModelId" autocomplete="new-password" /></label>
-        <div class="form-two"><label>温度<input v-model.number="modelDraft.temperature" type="number" min="0" max="2" step="0.1" /></label><label>最大输出长度<input v-model.number="modelDraft.maxTokens" type="number" min="1" max="131072" /></label></div>
-        <label class="checkbox-label"><input v-model="modelDraft.enabled" type="checkbox" /> 启用此模型配置</label>
+        <label>模型厂商<select v-model="modelDraft.provider" @change="applyProvider(providers.find(p=>p.name===modelDraft.provider)||{name:modelDraft.provider,url:'',model:''})" :disabled="!!editingModelId"><option v-for="p in providers" :key="p.name">{{p.name}}</option><option>OpenAI 兼容接口</option><option>自定义模型服务</option></select></label>
+<label>API 密钥<input v-model="modelDraft.apiKey" type="password" :placeholder="editingModelId?'留空保留原密钥':'粘贴厂商 API Key（本地模型可留空）'" :required="!editingModelId && !['Ollama','LM Studio'].includes(modelDraft.provider)" autocomplete="new-password"/></label>
+<label>模型名称<input v-model="modelDraft.model" required placeholder="模型 ID，可按厂商实际权限修改"/></label>
+<button type="button" class="text-button" @click="showAdvanced=!showAdvanced">{{showAdvanced?'收起高级配置':'高级配置 · API 地址、参数'}}</button>
+<div v-show="showAdvanced || !modelDraft.baseUrl" class="advanced-fields"><label>配置名称<input v-model="modelDraft.name" required/></label><label>API 地址<input v-model="modelDraft.baseUrl" required placeholder="https://api.openai.com/v1"/></label><div class="form-two"><label>温度<input v-model.number="modelDraft.temperature" type="number" min="0" max="2" step="0.1"/></label><label>最大输出长度<input v-model.number="modelDraft.maxTokens" type="number" min="1" max="131072"/></label></div></div>
+<label class="checkbox-label"><input v-model="modelDraft.enabled" type="checkbox" /> 启用此模型配置</label>
         <div class="modal-footer"><button type="button" class="secondary-button" @click="modelModal = false">取消</button><button type="submit" class="primary-button"><Check :size="16" /> 保存配置</button></div>
       </form>
     </div></div>
