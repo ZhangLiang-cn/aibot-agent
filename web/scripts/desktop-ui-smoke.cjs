@@ -21,6 +21,7 @@ async function inspectLayout(page, label, width) {
     const app = document.querySelector('.app-shell')
     const main = document.querySelector('.main-area')
     const content = document.querySelector('.page-content')
+    const context = document.querySelector('.context-panel')
     return {
       viewportWidth: window.innerWidth,
       rootScrollWidth: root.scrollWidth,
@@ -29,16 +30,24 @@ async function inspectLayout(page, label, width) {
       mainScrollWidth: main?.scrollWidth ?? 0,
       contentClientWidth: content?.clientWidth ?? 0,
       contentScrollWidth: content?.scrollWidth ?? 0,
+      contextVisible: !!context,
+      contextWidth: context?.getBoundingClientRect().width ?? 0,
       rootFontSize: getComputedStyle(root).fontSize,
       devicePixelRatio: window.devicePixelRatio
     }
   })
-  const offenders = ['rootScrollWidth', 'appScrollWidth', 'mainScrollWidth']
-    .filter(key => metrics[key] > width + 2)
+  const offenders = ['rootScrollWidth', 'appScrollWidth', 'mainScrollWidth', 'contentScrollWidth']
+    .filter(key => metrics[key] > (key === 'contentScrollWidth' ? metrics.contentClientWidth : width) + 2)
   if (offenders.length) {
     throw new Error(`${label}: horizontal overflow at ${width}px: ${offenders.map(key => key + '=' + metrics[key]).join(', ')}`)
   }
   return metrics
+}
+
+async function goTo(page, id, selector, width) {
+  await page.locator(`.sidebar [data-page="${id}"]`).click()
+  await page.waitForSelector(selector, { timeout: 12000 })
+  return inspectLayout(page, id, width)
 }
 
 async function main() {
@@ -59,12 +68,36 @@ async function main() {
       await page.screenshot({ path: path.join(outputDir, `home-${suffix}.png`) })
       const home = await inspectLayout(page, 'home', item.width)
 
-      await page.locator('.sidebar-bottom .nav-item').click()
-      await page.waitForSelector('.settings-layout', { timeout: 10000 })
+      await page.locator('.sidebar-toggle').click()
+      if (!(await page.locator('.app-shell').evaluate(el => el.classList.contains('sidebar-collapsed')))) {
+        throw new Error(`sidebar collapse did not apply at ${suffix}`)
+      }
+      await page.locator('.sidebar-toggle').click()
+
+      await page.locator('.context-panel-toggle').click()
+      await page.waitForSelector('.context-panel', { timeout: 8000 })
+      await page.screenshot({ path: path.join(outputDir, `context-${suffix}.png`) })
+      const contextPanel = await inspectLayout(page, 'context panel', item.width)
+      await page.locator('.context-panel-close').click()
+      await page.waitForSelector('.context-panel', { state: 'detached', timeout: 8000 })
+
+      const chat = await goTo(page, 'chat', '.chat-layout', item.width)
+      const tasks = await goTo(page, 'tasks', '.task-history', item.width)
+      const tools = await goTo(page, 'tools', '.capability-tabs', item.width)
+      const library = await goTo(page, 'library', '.library-list', item.width)
+      const memory = await goTo(page, 'memory', '.memory-list', item.width)
+      const settings = await goTo(page, 'settings', '.settings-layout', item.width)
+
+      await page.locator('.settings-nav button').filter({ hasText: '通知与提醒' }).click()
+      await page.waitForSelector('.settings-section input[type="checkbox"]', { timeout: 8000 })
+      const notificationSettingsVisible = await page.locator('.settings-section').innerText()
+      if (!notificationSettingsVisible.includes('系统通知') || !notificationSettingsVisible.includes('任务成功完成')) {
+        throw new Error(`notification settings are incomplete at ${suffix}`)
+      }
+
       await page.locator('.settings-nav button').filter({ hasText: '外观与显示' }).click()
-      await page.waitForSelector('.settings-section input[type="range"][min="12"][max="20"]', { timeout: 10000 })
+      await page.waitForSelector('.settings-section input[type="range"][min="12"][max="20"]', { timeout: 8000 })
       await page.screenshot({ path: path.join(outputDir, `settings-${suffix}.png`) })
-      const settings = await inspectLayout(page, 'settings', item.width)
 
       const fontBefore = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)
       await page.locator('.settings-section input[type="range"][min="12"][max="20"]').evaluate(el => {
@@ -78,13 +111,22 @@ async function main() {
         throw new Error(`font-size setting did not update root typography at ${suffix}: ${fontBefore} -> ${fontAfter}`)
       }
 
+      const themeSelect = page.locator('.settings-section select').nth(1)
+      await themeSelect.selectOption('dark')
+      await page.waitForFunction(() => document.body.dataset.theme === 'dark')
+      await themeSelect.selectOption('light')
+      await page.waitForFunction(() => document.body.dataset.theme === 'light')
+
       report.push({
         viewport: `${item.width}x${item.height}`,
         deviceScaleFactor: item.dpr,
         home,
-        settings,
+        contextPanel,
+        routes: { chat, tasks, tools, library, memory, settings },
         fontScaleBefore: fontBefore,
         fontScaleAfter: fontAfter,
+        notificationSettingsVisible: true,
+        themeToggle: 'passed',
         result: 'passed'
       })
       await context.close()
@@ -93,7 +135,7 @@ async function main() {
     await browser.close()
   }
   await fs.writeFile(path.join(outputDir, 'ui-smoke-report.json'), JSON.stringify(report, null, 2), 'utf8')
-  process.stdout.write(`AIBOT UI smoke passed: ${report.length} viewport/DPI cases. Screenshots: ${outputDir}\n`)
+  process.stdout.write(`AIBOT UI smoke passed: ${report.length} viewport/DPI cases and 6 application routes. Screenshots: ${outputDir}\\n`)
 }
 
 main().catch(error => {
