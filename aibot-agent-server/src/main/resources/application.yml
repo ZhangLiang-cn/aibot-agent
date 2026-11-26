@@ -27,4 +27,4 @@ aibot:
   data-dir: ${AIBOT_DATA_DIR:${user.home}/.aibot-agent}
   product:
     name: AIBOT Agent
-    version: 0.5.0
+    version: 0.5.1

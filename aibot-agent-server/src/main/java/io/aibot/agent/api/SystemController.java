@@ -9,8 +9,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/system")
 public class SystemController {
-    @Value("${aibot.product.version:0.5.0}")
-    private String version = "0.5.0";
+    @Value("${aibot.product.version:0.5.1}")
+    private String version = "0.5.1";
     @GetMapping("/status")
     public SystemStatusResponse status() {
         return new SystemStatusResponse("AIBOT Agent", version, "运行正常", Runtime.version().feature());
