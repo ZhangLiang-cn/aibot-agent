@@ -205,7 +205,6 @@ public class ChatService {
                 if (!availableTools.isEmpty()) {
                     payload.put("tools", availableTools);
                     payload.put("tool_choice", "auto");
-                    payload.put("parallel_tool_calls", false);
                 }
 
                 HttpRequest request = HttpRequest.newBuilder(ModelConnectionTester.chatEndpoint(model.baseUrl()))
@@ -294,7 +293,6 @@ public class ChatService {
                     continue;
                 }
 
-                if (round == 11) throw new IllegalStateException("电脑操作步骤已达到本轮上限，已停止继续执行。");
                 if (answer.length() == 0) throw new IllegalStateException("模型没有返回文本内容或可执行工具调用。");
                 saveMessage(conversationId, "assistant", answer.toString());
                 emitter.send(SseEmitter.event().name("done").data(Map.of(

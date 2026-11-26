@@ -228,9 +228,13 @@ function openSettingsFromTray() {
   }
 }
 
+function appIconPath() {
+  return app.isPackaged ? resourcePath('aibot.ico') : resourcePath('assets', 'aibot-app-icon.ico')
+}
+
 function createTray() {
   if (tray) return
-  const iconPath = resourcePath('aibot.ico')
+  const iconPath = appIconPath()
   const icon = fs.existsSync(iconPath)
     ? nativeImage.createFromPath(iconPath)
     : nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAIUlEQVQ4T2NkYGD4z0AEYBxVSFUBCjAqQ0YwGg0AAE0AAf3f3n0AAAAASUVORK5CYII=')
@@ -254,7 +258,7 @@ function createWindow() {
     minHeight: Math.min(580, screen.getPrimaryDisplay().workArea.height),
     show: false,
     title: 'AIBOT Agent',
-    icon: resourcePath('aibot.ico'),
+    icon: appIconPath(),
     backgroundColor: '#f4f7fb',
     autoHideMenuBar: true,
     webPreferences: {
