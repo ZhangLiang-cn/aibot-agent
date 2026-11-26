@@ -40,6 +40,10 @@ CREATE INDEX IF NOT EXISTS idx_memories_updated_at ON memories(updated_at DESC);
 CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 INSERT OR IGNORE INTO app_settings(key,value) VALUES('context_messages','100');
 INSERT OR IGNORE INTO app_settings(key,value) VALUES('max_context_chars','80000');
+INSERT OR IGNORE INTO app_settings(key,value) VALUES('computer_control_enabled','false');
+INSERT OR IGNORE INTO app_settings(key,value) VALUES('computer_screen_capture_enabled','false');
+INSERT OR IGNORE INTO app_settings(key,value) VALUES('computer_input_control_enabled','false');
+INSERT OR IGNORE INTO app_settings(key,value) VALUES('computer_approval_mode','ask');
 
 CREATE TABLE IF NOT EXISTS extension_packages (extension_id TEXT PRIMARY KEY,commit_sha TEXT NOT NULL,sha256 TEXT NOT NULL,file_count INTEGER NOT NULL,archive BLOB NOT NULL);
 
