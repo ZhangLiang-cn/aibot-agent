@@ -145,6 +145,7 @@ function createWindow() {
     minHeight: 700,
     show: false,
     title: 'AIBOT Agent',
+    icon: resourcePath('aibot.ico'),
     backgroundColor: '#f4f7fb',
     autoHideMenuBar: true,
     webPreferences: {
