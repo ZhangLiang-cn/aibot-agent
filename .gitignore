@@ -15,6 +15,10 @@ replay_pid*
 logs/
 tmp/
 *.pid
+desktop/runtime/
+desktop/backend/
+desktop/dist/
+aibot-agent-server/src/main/resources/static/
 
 # Secrets and local configuration
 .env

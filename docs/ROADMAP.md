@@ -1,25 +1,26 @@
-# Product Roadmap
+# 产品路线图
 
-Roadmap items are targets, not claims of completion. Each release needs code, tests, security review, documentation, and acceptance evidence.
+路线图代表目标，不代表已完成。每项功能必须有实现、自动化测试、安全检查、操作文档和验收证据。
 
-| Version | Focus | Acceptance outcome |
+| 版本 | 重点 | 验收目标 |
 |---|---|---|
-| V0.1 | Engineering foundation | Reproducible Maven build, CI, domain kernel, API health, local infrastructure |
-| V0.2 | Agent and model basics | Agent registry, model profiles, streaming chat, provider switching |
-| V0.3 | Tool runtime | Tool registry, MCP client, Skills manifest, schema validation, permission checks |
-| V0.4 | Durable task engine | Task contract, state machine, worker lease, heartbeat, checkpoint, retry, resume |
-| V0.5 | Multi-agent orchestration | Planner, delegation, role-based team assembly, run-level evaluation |
-| V0.6 | Memory and knowledge | Session memory, event-backed durable memory, retrieval, provenance and retention |
-| V0.7 | Computer-use nodes | Browser, terminal, filesystem and desktop nodes with sandboxing and approvals |
-| V0.8 | Extension ecosystem | Signed extension packages, compatibility metadata, install/update/rollback |
-| V0.9 | Enterprise governance | Tenant isolation, organization graph, policy engine, approvals, audit and budgets |
-| V1.0 | Production release | Upgrade/backup/restore, deployment guides, security review, full acceptance suite |
+| V0.1 | 工程基础 | Maven 多模块、CI、领域内核、健康检查 |
+| V0.2 | 桌面与基础 Agent | 中文桌面端、模型配置、智能体管理、流式对话、本地数据持久化 |
+| V0.3 | 工具运行时 | 工具注册、MCP 客户端、Skills 清单、参数校验、权限检查 |
+| V0.4 | 持久化任务引擎 | 任务契约、状态机、Worker 租约、心跳、检查点、重试和恢复 |
+| V0.5 | 多智能体协作 | 规划器、任务委派、按岗位组队、运行评估 |
+| V0.6 | 记忆与知识 | 会话记忆、事件驱动长期记忆、检索、来源与保留策略 |
+| V0.7 | 电脑使用节点 | 浏览器、终端、文件系统与桌面节点，包含沙箱和审批 |
+| V0.8 | 扩展生态 | 签名扩展包、兼容性元数据、安装、更新和回滚 |
+| V0.9 | 企业治理 | 租户隔离、组织图谱、策略引擎、审批、审计与预算 |
+| V1.0 | 正式发布 | 升级、备份、恢复、部署指南、安全审查和完整验收 |
 
-## Release gates
-- Unit and integration tests pass.
-- Database migrations are tested from an empty database and from the previous release.
-- Authorization and tenant-isolation tests pass.
-- Retry and restart-recovery tests pass for durable workflows.
-- Dependency and container image scans are reviewed.
-- Operator documentation and rollback instructions are updated.
-- No secrets are present in the repository or build artifacts.
+## 发布门槛
+
+- 单元测试和集成测试通过。
+- 数据库初始化和升级脚本可重复执行。
+- 权限边界与租户隔离测试通过。
+- 长任务重试与进程重启恢复测试通过。
+- 依赖与容器镜像安全扫描完成。
+- 运维文档和回滚步骤齐备。
+- 仓库及构建产物不包含密钥。

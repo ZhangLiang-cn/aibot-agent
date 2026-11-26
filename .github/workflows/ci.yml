@@ -16,18 +16,27 @@ concurrency:
 
 jobs:
   build:
-    name: Build and test (Java 25)
+    name: 前端构建与 Java 自动化测试
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: 拉取代码
         uses: actions/checkout@v4
-      - name: Set up JDK 25
+      - name: 配置 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 构建中文桌面界面
+        working-directory: web
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+      - name: 配置 Java 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
           cache: maven
-      - name: Validate Docker Compose configuration
+      - name: 校验 Docker Compose 文件
         run: docker compose --env-file .env.example config --quiet
-      - name: Verify Maven reactor
+      - name: 编译并运行自动化测试
         run: mvn --batch-mode --no-transfer-progress clean verify
