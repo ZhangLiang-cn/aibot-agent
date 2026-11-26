@@ -64,7 +64,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run dist:win
 
-      - name: 安装 V0.5.0 并验证 V0.6.0 覆盖升级、数据保留与电脑权限默认关闭
+      - name: 安装 V0.6.0 并验证 V0.7.0 覆盖升级、数据保留与电脑权限默认关闭
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -102,8 +102,8 @@ jobs:
           # 随后安装新版并启动新版，验证覆盖升级保留原数据且新版服务可用。
           $dataDir = Join-Path (Join-Path $env:APPDATA "AIBOT Agent") "data"
           New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-          $sentinel = Join-Path $dataDir "v050-upgrade-preservation-test.txt"
-          Set-Content -Path $sentinel -Value "AIBOT V0.4 user data must survive V0.5 upgrade" -Encoding UTF8
+          $sentinel = Join-Path $dataDir "v060-upgrade-preservation-test.txt"
+          Set-Content -Path $sentinel -Value "AIBOT V0.6 user data must survive V0.7 upgrade" -Encoding UTF8
           taskkill /IM "AIBOT Agent.exe" /T /F 2>$null | Out-Null
           Start-Sleep -Seconds 2
 

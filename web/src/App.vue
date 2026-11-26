@@ -30,7 +30,7 @@ async function sendDesktopNotification(title,body,kind='task'){
  if(kind==='error'&&!desktopSettings.errorNotifications)return
  try{await window.aibotDesktop.showNotification({title,body})}catch(error){console.warn('系统通知发送失败',error)}
 }
-async function loadTasks(){
+async function loadTasks(silent=false){
  try{
   const [taskData,runData]=await Promise.all([api('/api/v1/tasks'),api('/api/v1/tasks/runs')])
   tasks.value=taskData
@@ -38,14 +38,14 @@ async function loadTasks(){
    for(const run of runData){
     const previous=taskRunStatuses.get(run.id)
     if(!previous||previous===run.status)continue
-    if(run.status==='SUCCEEDED')sendDesktopNotification('任务已完成',run.title||'后台任务已完成')
-    else if(['FAILED','INTERRUPTED'].includes(run.status))sendDesktopNotification('任务执行异常',(run.title||'后台任务')+' · '+(run.error||run.status),'error')
+    if(run.status==='SUCCEEDED')sendDesktopNotification('任务已完成','有一个后台任务已完成。打开任务中心查看结果。')
+    else if(['FAILED','INTERRUPTED'].includes(run.status))sendDesktopNotification('任务执行异常','有一个后台任务失败或中断。打开任务中心查看详情。','error')
    }
   }
   taskRuns.value=runData
   taskRunStatuses=new Map(runData.map(run=>[run.id,run.status]))
   taskRunSnapshotReady=true
- }catch(e){notify(e.message)}
+ }catch(e){if(!silent)notify(e.message)}
 }
 function newTask(prompt=''){Object.assign(taskDraft,{title:prompt.slice(0,30),prompt,modelId:chosenModelId.value||enabledModels.value[0]?.id||'',dueAt:'',intervalMinutes:0});taskModal.value=true}
 async function saveTask(){try{await api('/api/v1/tasks',{method:'POST',body:JSON.stringify({...taskDraft,dueAt:taskDraft.dueAt?new Date(taskDraft.dueAt).getTime():null})});taskModal.value=false;go('tasks');await loadTasks();notify('任务已加入调度队列')}catch(e){notify(e.message)}}
@@ -258,7 +258,7 @@ async function discoverMcp(item){mcpBusy.value=item.id;try{const r=await api('/a
 async function callMcp(item,tool){const key=item.id+'/'+tool.name;if(!item.builtin&&!confirm('将参数发送给外部 MCP 工具「'+tool.name+'」并执行？请确认权限和影响。'))return;try{const args=JSON.parse(toolInputs[key]||'{}');mcpBusy.value=item.id;const r=await api('/api/v1/mcp/'+item.id+'/call',{method:'POST',body:JSON.stringify({name:tool.name,arguments:args})});toolOutputs[key]=JSON.stringify(r,null,2);notify(r.isError?'工具返回错误':'工具执行完成')}catch(e){notify(e.message)}finally{mcpBusy.value=''}}
 async function deleteMcp(item){if(!confirm('确定删除连接器「'+item.name+'」？'))return;try{await api('/api/v1/mcp/'+item.id,{method:'DELETE'});await refreshExtensions()}catch(e){notify(e.message)}}
 function handleTrayNavigation(event){if(event.detail==='settings')go('settings')}
-onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500);loadFeatured();loadAll();loadLibrary();loadMemories();loadContextSettings();refreshExtensions();loadDesktopSettings();loadComputerSettings();window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener('change',applyAppearance);window.addEventListener('aibot:navigate',handleTrayNavigation)})
+onMounted(()=>{setInterval(()=>loadTasks(true),15000);loadTasks(true);loadFeatured();loadAll();loadLibrary();loadMemories();loadContextSettings();refreshExtensions();loadDesktopSettings();loadComputerSettings();window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener('change',applyAppearance);window.addEventListener('aibot:navigate',handleTrayNavigation)})
 </script>
 <template>
 <div class="app-shell" :class="{'sidebar-collapsed':sidebarCollapsed}">
