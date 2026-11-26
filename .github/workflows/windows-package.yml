@@ -121,6 +121,19 @@ jobs:
           }
           if (-not (Wait-AibotBackend $version)) { throw "V$version 安装版后端启动失败或版本不匹配" }
 
+          # 对安装版实际提供的前端页面执行视口/DPI 回归，并保存截图。
+          Push-Location web
+          try {
+            npm install --no-save --package-lock=false playwright
+            if ($LASTEXITCODE -ne 0) { throw "安装 Playwright 失败" }
+            npx playwright install chromium
+            if ($LASTEXITCODE -ne 0) { throw "安装 Chromium 失败" }
+            node scripts/desktop-ui-smoke.cjs
+            if ($LASTEXITCODE -ne 0) { throw "桌面 UI 视口/DPI 截图验收失败" }
+          } finally {
+            Pop-Location
+          }
+
           $extensions = Invoke-RestMethod http://127.0.0.1:18765/api/v1/extensions -TimeoutSec 15
           if ($extensions.Count -lt 18) { throw "内置扩展未初始化" }
           $library = Invoke-RestMethod http://127.0.0.1:18765/api/v1/library -TimeoutSec 10
@@ -137,6 +150,14 @@ jobs:
           # 再次确认哨兵文件仍在，避免启动过程或数据初始化覆盖原数据。
           if (-not (Test-Path $sentinel)) { throw "新版首次启动后用户数据未保留" }
           taskkill /IM "AIBOT Agent.exe" /T /F 2>$null | Out-Null
+
+      - name: 上传桌面 UI 适配截图与报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aibot-v0.6-ui-screenshots
+          path: artifacts/aibot-ui/
+          if-no-files-found: warn
 
       - name: 发布 Windows 安装包到 GitHub Release
         shell: pwsh
