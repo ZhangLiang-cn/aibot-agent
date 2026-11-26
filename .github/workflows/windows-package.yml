@@ -97,11 +97,16 @@ jobs:
           function Install-Aibot([string]$installerPath, [string]$target) {
             # NSIS requires /D to be last and unquoted; use a single argument string.
             $process = Start-Process -FilePath $installerPath -Wait -PassThru -ArgumentList "/S /currentuser /D=$target"
-            if ($process.ExitCode -ne 0) { throw "安装程序退出码：$($process.ExitCode)" }
+            if ($process.ExitCode -ne 0) {
+              Write-Host "安装失败：$installerPath；目标：$target；退出码：$($process.ExitCode)"
+              Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-5); Id=1000,1001} -ErrorAction SilentlyContinue | Select-Object -First 8 TimeCreated,Id,Message | Format-List | Out-Host
+              throw "安装程序退出码：$($process.ExitCode)；文件：$installerPath"
+            }
             $deadline = (Get-Date).AddSeconds(30)
             while (-not (Test-Path (Join-Path $target "AIBOT Agent.exe")) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
             if (-not (Test-Path (Join-Path $target "AIBOT Agent.exe"))) { throw "安装程序未在指定目录生成主程序：$target" }
           }
+          Write-Host "验收阶段：安装旧版 V$previousVersion"
           Install-Aibot $oldInstaller $installDir
           $exe = Join-Path $installDir "AIBOT Agent.exe"
           if (-not (Test-Path $exe)) { throw "旧版安装程序未生成桌面主程序" }
@@ -116,6 +121,7 @@ jobs:
           Start-Sleep -Seconds 2
 
           $installer = (Resolve-Path "desktop/dist/AIBOT-Agent-Setup-$version-x64.exe").Path
+          Write-Host "验收阶段：覆盖升级至 V$version"
           Install-Aibot $installer $installDir
           if (-not (Test-Path $sentinel)) { throw "覆盖升级删除了用户数据，禁止发布安装包" }
 
@@ -154,6 +160,7 @@ jobs:
 
           # 再次确认哨兵文件仍在，避免启动过程或数据初始化覆盖原数据。
           if (-not (Test-Path $sentinel)) { throw "新版首次启动后用户数据未保留" }
+          if ((Get-Content $sentinel -Raw).Trim() -ne "AIBOT V0.7.0 user data must survive V0.7.1 upgrade") { throw "升级后用户数据内容发生变化" }
           Get-Process -Name "AIBOT Agent" -ErrorAction SilentlyContinue | Stop-Process -Force
 
       - name: 记录安装包验收结果与校验值
