@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, Menu, Tray, nativeImage } = require('electron')
+const { app, BrowserWindow, dialog, Menu, Tray, nativeImage, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -49,6 +49,7 @@ function startBackend() {
 
   backendProcess = spawn(javaExecutable, [
     '-Dfile.encoding=UTF-8',
+    '-Djava.net.useSystemProxies=true',
     `-Dserver.port=${PORT}`,
     '-jar',
     jarPath
@@ -163,7 +164,15 @@ function createWindow() {
     }
   })
   mainWindow.on('closed', () => { mainWindow = null })
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  mainWindow.webContents.setWindowOpenHandler(({url}) => {
+    try {
+      const target = new URL(url)
+      if (target.protocol === 'https:' && ['github.com','skills.sh','www.skills.sh','registry.modelcontextprotocol.io'].includes(target.hostname) && !target.username && !target.password) {
+        shell.openExternal(target.href).catch(error => console.error('打开来源失败', error))
+      }
+    } catch {}
+    return { action: 'deny' }
+  })
   mainWindow.loadURL(BASE_URL)
 }
 

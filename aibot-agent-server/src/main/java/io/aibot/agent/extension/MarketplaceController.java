@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,6 +24,10 @@ public class MarketplaceController {
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     public MarketplaceController(JdbcTemplate jdbc,LocalSecretCipher cipher,ObjectMapper mapper){this.jdbc=jdbc;this.cipher=cipher;this.mapper=mapper;}
 
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String,String>> marketplaceError(ResponseStatusException error){
+        return ResponseEntity.status(error.getStatusCode()).body(Map.of("message",Objects.toString(error.getReason(),"商店请求失败")));
+    }
     @GetMapping("/skills/search") public Map<String,Object> searchSkills(@RequestParam(defaultValue="") String q){
         if(q.trim().length()<2)throw bad("搜索词至少需要 2 个字符");
         JsonNode root=getJson("https://api.github.com/search/repositories?q="+enc(q.trim()+" skills in:name,description,readme")+"&sort=stars&order=desc&per_page=20",true);
@@ -53,7 +58,7 @@ public class MarketplaceController {
         var existing=jdbc.query("SELECT id,name FROM extensions WHERE kind='skill' AND source=?",(rs,row)->Map.of("id",rs.getString(1),"name",rs.getString(2)),origin);
         if(!existing.isEmpty())return Map.of("installed",true,"alreadyInstalled",true,"id",existing.getFirst().get("id"),"name",existing.getFirst().get("name"));
         Repo repo=repo(fullName);
-        String instructions=getText(rawUrl(repo,path));
+        String instructions=getRepoText(repo,path);
         if(instructions.isBlank()||instructions.length()>100000)throw bad("SKILL.md 为空或超过 100 KB");
         String name=frontmatter(instructions,"name",path.substring(path.lastIndexOf('/')+1));
         String description=frontmatter(instructions,"description","来自 GitHub 的开源技能");
@@ -76,7 +81,7 @@ public class MarketplaceController {
         List<Map<String,Object>> items=new ArrayList<>();
         for(String pluginPath:paths.stream().filter(x->x.equals("plugin.json")||x.endsWith("/plugin.json")).limit(20).toList()){
             try{
-                JsonNode meta=mapper.readTree(getText(rawUrl(repo,pluginPath)));
+                JsonNode meta=mapper.readTree(getRepoText(repo,pluginPath));
                 String agentName=meta.path("agentName").asString("");
                 if(agentName.isBlank())continue;
                 String dir=pluginPath.contains("/")?pluginPath.substring(0,pluginPath.lastIndexOf('/')+1):"";
@@ -93,12 +98,14 @@ public class MarketplaceController {
     @PostMapping("/experts/install") public Map<String,Object> installExpert(@RequestBody Map<String,String> body){
         String fullName=body.getOrDefault("repo","").trim(),pluginPath=body.getOrDefault("pluginPath","").trim(),agentPath=body.getOrDefault("agentPath","").trim();
         validateRepoPath(fullName,pluginPath);validateRepoPath(fullName,agentPath);
-        if(!pluginPath.endsWith("plugin.json")||!agentPath.endsWith(".md")||!agentPath.contains("/agents/"))throw bad("专家包文件路径不合法");
+        if(!(pluginPath.equals("plugin.json")||pluginPath.endsWith("/plugin.json"))||!agentPath.endsWith(".md")||!(agentPath.startsWith("agents/")||agentPath.contains("/agents/")))throw bad("专家包文件路径不合法");
         Repo repo=repo(fullName);
         try{
-            JsonNode meta=mapper.readTree(getText(rawUrl(repo,pluginPath)));
+            JsonNode meta=mapper.readTree(getRepoText(repo,pluginPath));
             String agentName=meta.path("agentName").asString("");
-            String instructions=getText(rawUrl(repo,agentPath));
+            String directory=pluginPath.contains("/")?pluginPath.substring(0,pluginPath.lastIndexOf('/')+1):"";
+            if(!agentPath.equals(directory+"agents/"+agentName+".md"))throw bad("专家角色文件与清单不一致");
+            String instructions=getRepoText(repo,agentPath);
             if(agentName.isBlank()||instructions.isBlank()||instructions.length()>100000)throw bad("专家角色文件缺失或过大");
             String name=localized(meta.path("displayName"),meta.path("name").asString(agentName));
             String description=localized(meta.path("displayDescription"),meta.path("description").asString("GitHub WorkBuddy 专家"));
@@ -128,7 +135,7 @@ public class MarketplaceController {
         String url="";
         for(JsonNode remote:server.path("remotes")){
             String type=remote.path("type").asString(""),candidate=remote.path("url").asString("");
-            if(("streamable-http".equals(type)||"sse".equals(type))&&candidate.startsWith("https://")&&!candidate.contains("{")){url=candidate;break;}
+            if("streamable-http".equals(type)&&candidate.startsWith("https://")&&!candidate.contains("{")){url=candidate;break;}
         }
         if(url.isBlank())throw bad("该服务只提供本地安装包或需要配置变量，当前版本暂不能一键添加");
         URI endpoint=McpController.endpoint(url);
@@ -169,7 +176,22 @@ public class MarketplaceController {
             if(response.body().length()>12*1024*1024)throw bad("商店响应过大");
             return mapper.readTree(response.body());
         }catch(ResponseStatusException ex){throw ex;}
-        catch(Exception ex){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"开源商店暂时无法连接，请检查网络后重试");}
+        catch(Exception ex){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,(github?"GitHub":"MCP Registry")+" 网络请求失败（"+ex.getClass().getSimpleName()+"），请检查网络或系统代理");}
+    }
+    private String getRepoText(Repo repo,String path){
+        try{return getText(rawUrl(repo,path));}
+        catch(ResponseStatusException first){
+            try{
+                String safe=String.join("/",Arrays.stream(path.split("/")).map(MarketplaceController::pathSegment).toList());
+                JsonNode file=getJson("https://api.github.com/repos/"+repo.fullName()+"/contents/"+safe+"?ref="+enc(repo.branch()),true);
+                if(!"base64".equals(file.path("encoding").asString("")))throw bad("GitHub 文件未提供 Base64 内容");
+                byte[] bytes=Base64.getMimeDecoder().decode(file.path("content").asString(""));
+                if(bytes.length>120000)throw bad("文件内容超过限制");
+                return new String(bytes,StandardCharsets.UTF_8);
+            }catch(Exception second){
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"GitHub 原始文件与 Contents API 均读取失败："+Objects.toString(first.getReason(),"原始地址不可达")+"；"+(second instanceof ResponseStatusException r?Objects.toString(r.getReason(),"API 不可达"):"内容解析失败"));
+            }
+        }
     }
     private String getText(String url){
         try{
@@ -180,10 +202,10 @@ public class MarketplaceController {
             if(response.body().length()>120000)throw bad("文件内容超过限制");
             return response.body();
         }catch(ResponseStatusException ex){throw ex;}
-        catch(Exception ex){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"GitHub 文件暂时无法读取");}
+        catch(Exception ex){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"GitHub 原始文件读取失败（"+ex.getClass().getSimpleName()+"）");}
     }
     private static String rawUrl(Repo repo,String path){
-        String safe=String.join("/",Arrays.stream(path.split("/")).map(MarketplaceController::enc).toList());
+        String safe=String.join("/",Arrays.stream(path.split("/")).map(MarketplaceController::pathSegment).toList());
         return "https://raw.githubusercontent.com/"+repo.fullName()+"/"+enc(repo.branch())+"/"+safe;
     }
     private static void validateRepoPath(String fullName,String path){
@@ -200,6 +222,7 @@ public class MarketplaceController {
         }
         return fallback;
     }
+    private static String pathSegment(String value){return enc(value).replace("+","%20");}
     private static String enc(String value){return URLEncoder.encode(value,StandardCharsets.UTF_8);}
     private static ResponseStatusException bad(String value){return new ResponseStatusException(HttpStatus.BAD_REQUEST,value);}
 }

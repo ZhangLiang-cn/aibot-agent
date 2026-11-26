@@ -72,7 +72,7 @@ public class ExtensionController {
         }catch(ResponseStatusException ex){throw ex;}catch(Exception ex){throw bad("ZIP 文件解析失败，请检查格式");}
     }
     @DeleteMapping("/{id}") public Map<String,Boolean> delete(@PathVariable String id){
-        if(jdbc.update("DELETE FROM extensions WHERE id=? AND source='本地导入'",id)==0)throw bad("只能删除自己导入的扩展");
+        if(jdbc.update("DELETE FROM extensions WHERE id=? AND (source='本地导入' OR source LIKE 'GitHub:%' OR source LIKE 'GitHub Expert:%' OR source LIKE 'skills.sh:%')",id)==0)throw bad("只能卸载本地导入或从商店安装的扩展");
         return Map.of("success",true);
     }
     static Map<String,String> readZip(InputStream input)throws IOException{
