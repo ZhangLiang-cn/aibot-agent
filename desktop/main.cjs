@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, Menu, Tray, nativeImage, shell, screen, ipcMain } = require('electron')
+const { app, BrowserWindow, dialog, Menu, Tray, nativeImage, shell, screen, ipcMain, Notification } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -27,6 +27,9 @@ function readDesktopSettings() {
     fontFamily: 'system',
     highContrast: false,
     reduceMotion: false,
+    notificationsEnabled: true,
+    taskNotifications: true,
+    errorNotifications: true,
     defaultPage: 'home',
     confirmBeforeQuit: true,
     windowPreset: 'auto',
@@ -45,7 +48,7 @@ function readDesktopSettings() {
 
 function writeDesktopSettings(patch) {
   const current = readDesktopSettings()
-  const allowed = ['fontSize', 'uiScale', 'density', 'theme', 'fontFamily', 'highContrast', 'reduceMotion', 'defaultPage', 'confirmBeforeQuit', 'windowPreset', 'rememberWindowSize', 'closeToTray', 'startOnLogin', 'workspacePath', 'windowBounds']
+  const allowed = ['fontSize', 'uiScale', 'density', 'theme', 'fontFamily', 'highContrast', 'reduceMotion', 'notificationsEnabled', 'taskNotifications', 'errorNotifications', 'defaultPage', 'confirmBeforeQuit', 'windowPreset', 'rememberWindowSize', 'closeToTray', 'startOnLogin', 'workspacePath', 'windowBounds']
   for (const key of allowed) {
     if (Object.prototype.hasOwnProperty.call(patch || {}, key)) current[key] = patch[key]
   }
@@ -126,6 +129,16 @@ function setWindowPreset(preset) {
 
 ipcMain.handle('aibot:desktop:get-settings', () => readDesktopSettings())
 ipcMain.handle('aibot:desktop:save-settings', (_event, patch) => writeDesktopSettings(patch))
+ipcMain.handle('aibot:desktop:show-notification', (_event, payload) => {
+  const settings = readDesktopSettings()
+  if (!settings.notificationsEnabled || !Notification.isSupported()) return false
+  const title = String(payload?.title || 'AIBOT Agent').replace(/[\\r\\n]+/g, ' ').slice(0, 80)
+  const body = String(payload?.body || '').replace(/[\\r\\n]+/g, ' ').slice(0, 220)
+  const notification = new Notification({ title, body })
+  notification.on('click', showWindow)
+  notification.show()
+  return true
+})
 ipcMain.handle('aibot:desktop:set-window-preset', (_event, preset) => setWindowPreset(preset))
 ipcMain.handle('aibot:desktop:open-data-folder', () => shell.openPath(path.join(app.getPath('userData'), 'data')))
 ipcMain.handle('aibot:desktop:open-logs-folder', () => shell.openPath(path.join(app.getPath('userData'), 'logs')))
