@@ -245,7 +245,7 @@ onMounted(loadAll)
     <aside class="sidebar" :class="{ 'sidebar-open': mobileMenu }">
       <div class="brand">
         <div class="brand-mark"><span></span><span></span><span></span></div>
-        <div class="brand-copy"><strong>AIBOT</strong><small>AGENT PLATFORM</small></div>
+        <div class="brand-copy"><strong>AIBOT</strong><small>智能体运行平台</small></div>
         <button class="icon-button sidebar-close" @click="mobileMenu = false"><X :size="18" /></button>
       </div>
       <button class="workspace-switch">
@@ -286,7 +286,7 @@ onMounted(loadAll)
       <div class="page-content">
         <section v-if="activePage === 'home'" class="page-section">
           <div class="page-heading">
-            <div><div class="eyebrow">PERSONAL AGENT WORKSPACE</div><h1>让工作，从对话开始。</h1><p>创建你的智能体，连接模型，让 AI 真正参与工作。</p></div>
+            <div><div class="eyebrow">个人智能体工作空间</div><h1>让工作，从对话开始。</h1><p>创建你的智能体，连接模型，让 AI 真正参与工作。</p></div>
             <button class="primary-button" @click="startChat()"><MessageCircle :size="17" /> 开始对话 <ArrowRight :size="16" /></button>
           </div>
           <div class="hero-panel">
@@ -323,7 +323,7 @@ onMounted(loadAll)
         </section>
 
         <section v-else-if="activePage === 'models'" class="page-section">
-          <div class="page-heading compact-heading"><div><div class="eyebrow">MODEL PROVIDERS</div><h1>模型中心</h1><p>统一管理模型 API 配置，支持 OpenAI 兼容接口及自定义服务地址。</p></div><button class="primary-button" @click="resetModelDraft()"><Plus :size="17" /> 添加模型</button></div>
+          <div class="page-heading compact-heading"><div><div class="eyebrow">模型服务</div><h1>模型中心</h1><p>统一管理模型 API 配置，支持 OpenAI 兼容接口及自定义服务地址。</p></div><button class="primary-button" @click="resetModelDraft()"><Plus :size="17" /> 添加模型</button></div>
           <div class="info-banner"><ShieldCheck :size="18" /><div><strong>密钥本地加密保存</strong><span>API 密钥使用 AES-GCM 加密后存储在本机，不会在模型列表中显示。</span></div></div>
           <div v-if="models.length" class="model-grid">
             <article v-for="model in models" :key="model.id" class="model-card">
@@ -338,7 +338,7 @@ onMounted(loadAll)
         </section>
 
         <section v-else-if="activePage === 'agents'" class="page-section">
-          <div class="page-heading compact-heading"><div><div class="eyebrow">AGENT MANAGEMENT</div><h1>智能体</h1><p>为不同任务创建专属助手，定义角色、行为和默认模型。</p></div><button class="primary-button" @click="resetAgentDraft()"><Plus :size="17" /> 创建智能体</button></div>
+          <div class="page-heading compact-heading"><div><div class="eyebrow">智能体管理</div><h1>智能体</h1><p>为不同任务创建专属助手，定义角色、行为和默认模型。</p></div><button class="primary-button" @click="resetAgentDraft()"><Plus :size="17" /> 创建智能体</button></div>
           <div v-if="agents.length" class="agent-grid">
             <article v-for="agent in agents" :key="agent.id" class="agent-card">
               <div class="agent-card-top"><div class="agent-avatar">{{ agent.avatar || '✦' }}</div><button class="icon-button" @click="resetAgentDraft(agent)"><MoreHorizontal :size="18" /></button></div>
@@ -376,17 +376,17 @@ onMounted(loadAll)
         </section>
 
         <section v-else-if="activePage === 'tasks'" class="page-section">
-          <div class="page-heading compact-heading"><div><div class="eyebrow">EXECUTION MONITOR</div><h1>任务中心</h1><p>统一查看任务执行、运行状态与过程记录。</p></div><span class="planned-badge">开发中</span></div>
+          <div class="page-heading compact-heading"><div><div class="eyebrow">执行监控</div><h1>任务中心</h1><p>统一查看任务执行、运行状态与过程记录。</p></div><span class="planned-badge">开发中</span></div>
           <div class="roadmap-panel"><div class="roadmap-icon"><Workflow :size="28" /></div><h2>持久化任务引擎正在构建</h2><p>下一阶段将接入任务契约、执行队列、Worker 租约、心跳、检查点、失败重试和断点恢复。</p><div class="roadmap-steps"><div class="roadmap-step done"><Check :size="15" /><span>任务状态模型</span><small>已完成</small></div><div class="roadmap-step"><Clock3 :size="15" /><span>Worker 与断点恢复</span><small>开发中</small></div><div class="roadmap-step"><ShieldCheck :size="15" /><span>审批与执行审计</span><small>计划中</small></div></div></div>
         </section>
 
         <section v-else-if="activePage === 'tools'" class="page-section">
-          <div class="page-heading compact-heading"><div><div class="eyebrow">EXTENSION CENTER</div><h1>技能与工具</h1><p>统一管理 Skills、MCP 服务和本地执行工具。</p></div><span class="planned-badge">开发中</span></div>
+          <div class="page-heading compact-heading"><div><div class="eyebrow">扩展中心</div><h1>技能与工具</h1><p>统一管理 Skills、MCP 服务和本地执行工具。</p></div><span class="planned-badge">开发中</span></div>
           <div class="tool-roadmap-grid"><div class="tool-roadmap-card"><div class="tool-roadmap-icon"><Puzzle :size="23" /></div><h3>技能库 Skills</h3><p>导入技能包、读取 SKILL.md、配置运行权限与版本。</p><span>计划接入</span></div><div class="tool-roadmap-card"><div class="tool-roadmap-icon"><Workflow :size="23" /></div><h3>MCP 工具</h3><p>连接 MCP Server，管理工具列表、输入参数和授权范围。</p><span>计划接入</span></div><div class="tool-roadmap-card"><div class="tool-roadmap-icon"><Terminal :size="23" /></div><h3>本地执行节点</h3><p>浏览器、终端和文件系统执行环境，支持权限确认与审计。</p><span>计划接入</span></div></div>
         </section>
 
         <section v-else-if="activePage === 'settings'" class="page-section">
-          <div class="page-heading compact-heading"><div><div class="eyebrow">APPLICATION SETTINGS</div><h1>系统设置</h1><p>查看本地运行环境与数据存储信息。</p></div></div>
+          <div class="page-heading compact-heading"><div><div class="eyebrow">应用设置</div><h1>系统设置</h1><p>查看本地运行环境与数据存储信息。</p></div></div>
           <div class="settings-layout"><div class="settings-nav"><div class="settings-nav-item active"><Settings2 :size="17" /> 常规设置</div><div class="settings-nav-item"><ShieldCheck :size="17" /> 安全与隐私</div><div class="settings-nav-item"><Database :size="17" /> 数据存储</div></div><div class="settings-content">
             <div class="settings-section"><h3>应用信息</h3><div class="settings-row"><div><strong>应用名称</strong><small>当前桌面应用</small></div><span>AIBOT Agent</span></div><div class="settings-row"><div><strong>应用版本</strong><small>当前运行版本</small></div><span>V{{ status.version }}</span></div><div class="settings-row"><div><strong>运行环境</strong><small>内置 Java 运行时</small></div><span>Java {{ status.javaVersion }}</span></div><div class="settings-row"><div><strong>服务状态</strong><small>本地 API 服务</small></div><span class="setting-status"><i></i>{{ status.status }}</span></div></div>
             <div class="settings-section"><h3>数据与隐私</h3><div class="settings-row"><div><strong>数据存储</strong><small>模型配置、智能体与会话记录</small></div><span>本地 SQLite</span></div><div class="settings-row"><div><strong>密钥保护</strong><small>模型 API 密钥加密存储</small></div><span>AES-256-GCM</span></div><div class="settings-row"><div><strong>网络请求</strong><small>仅在调用模型或连接服务时联网</small></div><span>按需连接</span></div></div>

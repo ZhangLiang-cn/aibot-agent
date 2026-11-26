@@ -19,7 +19,7 @@ public class DatabaseConfiguration {
         Path directory = Path.of(dataDirectory).toAbsolutePath().normalize();
         Files.createDirectories(directory);
         HikariConfig config = new HikariConfig();
-        config.setJdbcUrl("jdbc:sqlite:" + directory.resolve("aibot-agent.db"));
+        config.setJdbcUrl("jdbc:sqlite:" + directory.resolve("aibot-agent.db").toString().replace(java.io.File.separatorChar, '/'));
         config.setDriverClassName("org.sqlite.JDBC");
         config.setMaximumPoolSize(1);
         config.setMinimumIdle(1);
