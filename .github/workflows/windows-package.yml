@@ -45,7 +45,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path desktop/runtime | Out-Null
-          jlink --module-path "$env:JAVA_HOME\jmods" --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.zipfs,jdk.localedata,jdk.charsets --bind-services --strip-debug --no-header-files --no-man-pages --compress=2 --output desktop/runtime/jre
+          jlink --module-path "$env:JAVA_HOME\jmods" --add-modules ALL-MODULE-PATH --bind-services --strip-debug --no-header-files --no-man-pages --compress=2 --output desktop/runtime/jre
 
       - name: 准备服务端文件
         shell: pwsh
