@@ -33,11 +33,17 @@ async function inspectLayout(page, label, width) {
       contextVisible: !!context,
       contextWidth: context?.getBoundingClientRect().width ?? 0,
       rootFontSize: getComputedStyle(root).fontSize,
-      devicePixelRatio: window.devicePixelRatio
+      devicePixelRatio: window.devicePixelRatio,
+      appRadius: Number.parseFloat(getComputedStyle(app).borderTopLeftRadius),
+      minVisibleTextFont: Math.min(...Array.from(document.querySelectorAll('.app-shell :is(button,input,select,textarea,label,p,span,strong,small,li,a,th,td,dt,dd,summary,code,pre,.nav-caption,.history-title,.local-note,.topbar-status,.topbar-model,.composer-topline,.mode-note,.home-section-title,.quick-start-item,.context-section-head,.context-value-row,.context-list-item,.context-empty,.context-action,.permission-line,.context-footnote,.status-text,.settings-nav,.settings-section-head,.settings-card,.setting-control,.setting-check,.settings-hint,.setting-row,.settings-summary-grid,.library-footnote,.market-footnote,.extension-source,.memory-source,.message-role,.thinking-line,.chat-heading,.conversation-row,.filter-tabs,.market-scope,.capability-tabs,.search-box,.empty-inline,.empty-state,.library-row,.library-list-head,.model-row,.provider-row,.connector-add,.mcp-tool,.toast-message)'))
+        .filter(el => (el.innerText || el.value || el.getAttribute('placeholder') || '').trim() && el.getClientRects().length)
+        .map(el => Number.parseFloat(getComputedStyle(el).fontSize)).filter(Number.isFinite).concat([99]))
     }
   })
   const offenders = ['rootScrollWidth', 'appScrollWidth', 'mainScrollWidth', 'contentScrollWidth']
     .filter(key => metrics[key] > (key === 'contentScrollWidth' ? metrics.contentClientWidth : width) + 2)
+  if (metrics.appRadius < 11.5) throw new Error(`${label}: app shell radius should be 12px, got ${metrics.appRadius}px`)
+  if (metrics.minVisibleTextFont < 12.9) throw new Error(`${label}: visible UI text below 13px (${metrics.minVisibleTextFont}px)`)
   if (offenders.length) {
     throw new Error(`${label}: horizontal overflow at ${width}px: ${offenders.map(key => key + '=' + metrics[key]).join(', ')}`)
   }
@@ -87,11 +93,17 @@ async function main() {
       await page.waitForSelector('.context-panel', { state: 'detached', timeout: 8000 })
 
       const chat = await goTo(page, 'chat', '.chat-layout', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'chat-' + suffix + '.png') })
       const tasks = await goTo(page, 'tasks', '.task-history', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'tasks-' + suffix + '.png') })
       const tools = await goTo(page, 'tools', '.capability-tabs', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'tools-' + suffix + '.png') })
       const library = await goTo(page, 'library', '.library-list', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'library-' + suffix + '.png') })
       const memory = await goTo(page, 'memory', '.memory-list', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'memory-' + suffix + '.png') })
       const settings = await goTo(page, 'settings', '.settings-layout', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'settings-' + suffix + '.png') })
 
       await page.locator('.settings-nav button').filter({ hasText: '通知与提醒' }).click()
       await page.waitForSelector('.settings-section input[type="checkbox"]', { timeout: 8000 })
@@ -139,6 +151,8 @@ async function main() {
         notificationSettingsVisible: true,
         themeToggle: 'passed',
         darkContext,
+        appRadius: home.appRadius,
+        minVisibleTextFont: Math.min(home.minVisibleTextFont, chat.minVisibleTextFont, tasks.minVisibleTextFont, tools.minVisibleTextFont, library.minVisibleTextFont, memory.minVisibleTextFont, settings.minVisibleTextFont),
         result: 'passed'
       })
       await context.close()

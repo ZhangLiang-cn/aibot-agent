@@ -272,7 +272,7 @@ onMounted(()=>{
  <aside class="sidebar">
   <div class="brand">
    <div class="brand-mark"><img src="/aibot-logo.svg" alt="AIBOT"/></div>
-   <div class="brand-text"><strong>AIBOT</strong><span>Agent Workbench · V{{status.version}}</span></div>
+   <div class="brand-text"><strong>AIBOT</strong></div>
   </div>
   <nav class="main-nav" aria-label="主导航">
    <template v-for="group in navigationGroups" :key="group.id">
@@ -289,7 +289,7 @@ onMounted(()=>{
   </div>
   <div class="sidebar-bottom">
    <button class="nav-item" data-page="settings" :class="{active:activePage==='settings'}" title="系统设置" @click="go('settings')"><Settings2 :size="18"/><span>系统设置</span></button>
-   <div class="local-note"><span class="status-dot" :class="{online:status.status==='运行正常'}"></span><span>本地运行 · V{{status.version}}</span></div>
+   <div class="local-note"><span class="status-dot" :class="{online:status.status==='运行正常'}"></span><span>本地服务</span></div>
   </div>
  </aside>
  <main class="main-area">
@@ -298,7 +298,7 @@ onMounted(()=>{
     <AppIconButton :label="narrowLayout?'窄窗口下导航自动收起':sidebarCollapsed?'展开主导航':'折叠主导航'" class="sidebar-toggle" :disabled="narrowLayout" @click="sidebarCollapsed=!sidebarCollapsed">
      <PanelLeftOpen v-if="sidebarCollapsed||narrowLayout" :size="18"/><PanelLeftClose v-else :size="18"/>
     </AppIconButton>
-    <div class="topbar-title"><span class="topbar-kicker">AIBOT WORKSPACE</span><h1>{{pageTitle}}</h1></div>
+    <div class="topbar-title"><h1>{{pageTitle}}</h1></div>
    </div>
    <div class="topbar-actions">
     <div class="topbar-status"><span class="status-dot" :class="{online:status.status==='运行正常'}"></span><span>{{status.status}}</span></div>
@@ -314,9 +314,7 @@ onMounted(()=>{
     <div class="home-stage">
      <div class="home-intro">
       <div class="hero-copy">
-       <span class="eyebrow">PERSONAL AI WORKSPACE</span>
        <h1>把复杂工作，交给 AIBOT</h1>
-       <p>从日常对话到后台任务，在同一个工作台完成。</p>
       </div>
       <div class="mode-switch" role="group" aria-label="选择工作模式">
        <button :class="{active:workMode==='chat'}" @click="chooseMode('chat')"><MessageSquare :size="17"/> 对话</button>
@@ -324,10 +322,7 @@ onMounted(()=>{
       </div>
      </div>
      <div class="unified-composer">
-      <div class="composer-topline">
-       <div><span class="composer-kicker">COMPOSER</span><strong>{{workMode==='chat'?'新建对话':'创建后台任务'}}</strong></div>
-       <span class="composer-model"><Cpu :size="14"/>{{selectedModel?.name||'尚未配置模型'}}</span>
-      </div>
+      <div class="composer-topline"><strong>{{workMode==='chat'?'新建对话':'创建后台任务'}}</strong></div>
       <div v-if="workMode==='work'" class="mode-note">工作模式会创建后台文本任务，结果保存到资料库；暂不自动操作外部应用。</div>
       <div class="active-capabilities">
        <button v-for="item in selectedCapabilities" :key="item.id" @click="toggleCapability(item)">{{item.name}} <X :size="13"/></button>
@@ -349,10 +344,10 @@ onMounted(()=>{
       </div>
      </div>
      <div class="quick-start">
-      <div class="home-section-title"><div><h2>常用任务</h2><p>选择模板快速开始，也可以直接输入自己的目标</p></div></div>
+      <div class="home-section-title"><h2>常用任务</h2></div>
       <div class="quick-start-list">
        <button v-for="item in recommendations" :key="item.name" class="quick-start-item" @click="setPrompt(item.prompt)">
-        <component :is="item.icon" :size="17"/><span><strong>{{item.name}}</strong><small>{{item.desc}}</small></span><ArrowRight :size="14"/>
+        <component :is="item.icon" :size="18"/><strong>{{item.name}}</strong><ArrowRight :size="15"/>
        </button>
       </div>
      </div>
@@ -388,7 +383,7 @@ onMounted(()=>{
  <div class="settings-layout">
   <nav class="settings-nav" aria-label="设置分类">
    <button v-for="section in settingsSections" :key="section.id" :class="{active:settingsTab===section.id}" @click="settingsTab=section.id">
-    <component :is="section.icon" :size="18"/><span><strong>{{section.label}}</strong><small>{{section.desc}}</small></span><ArrowRight v-if="settingsTab===section.id" :size="15"/>
+    <component :is="section.icon" :size="18"/><strong>{{section.label}}</strong><ArrowRight v-if="settingsTab===section.id" :size="15"/>
    </button>
   </nav>
   <div class="settings-main">
@@ -528,7 +523,7 @@ onMounted(()=>{
  </main>
  <aside v-if="contextPanelOpen" class="context-panel" aria-label="工作上下文">
   <div class="context-panel-head">
-   <div><span>LIVE CONTEXT</span><h2>工作上下文</h2></div>
+   <div><h2>工作上下文</h2></div>
    <AppIconButton label="关闭工作上下文" class="context-panel-close" @click="contextPanelOpen=false"><PanelRightClose :size="18"/></AppIconButton>
   </div>
   <section class="context-section">

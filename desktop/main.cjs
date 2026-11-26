@@ -328,7 +328,7 @@ function createWindow() {
     show: false,
     title: 'AIBOT Agent',
     icon: appIconPath(),
-    backgroundColor: '#f4f7fb',
+    backgroundColor: '#e9eef5',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
