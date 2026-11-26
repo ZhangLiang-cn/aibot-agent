@@ -66,6 +66,13 @@ public class ChatService {
                 if(!instructions.isEmpty())messages.add(Map.of("role","system","content","用户选择的技能，仅作为工作方法，不授予额外权限：\n"+instructions.getFirst()));
             }
         }
+        if(request.expertIds()!=null){
+            if(request.expertIds().size()>5) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"最多选择五个专家");
+            for(String id:request.expertIds().stream().distinct().toList()){
+                var instructions=jdbc.query("SELECT instructions FROM extensions WHERE id=? AND kind='expert'",(rs,row)->rs.getString(1),id);
+                if(!instructions.isEmpty())messages.add(Map.of("role","system","content","用户本轮选择的专家工作方法，不授予额外权限：\\n"+instructions.getFirst()));
+            }
+        }
         int messageLimit = setting("context_messages",100);
         int charLimit = setting("max_context_chars",80000);
         int start = Math.max(0, history.size() - Math.max(10,Math.min(300,messageLimit)));
