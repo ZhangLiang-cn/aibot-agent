@@ -49,8 +49,7 @@
           ]
         }
       ],
-      "artifactName": "AIBOT-Agent-Setup-${version}-${arch}.${ext}",
-      "icon": "assets/aibot-tray.ico"
+      "artifactName": "AIBOT-Agent-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
