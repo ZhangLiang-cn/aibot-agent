@@ -84,6 +84,12 @@ jobs:
             if (-not $ready) { throw "桌面后端启动验证失败" }
             $extensions = Invoke-RestMethod http://127.0.0.1:18765/api/v1/extensions -TimeoutSec 15
             if ($extensions.Count -lt 18) { throw "内置扩展未初始化" }
+            $library = Invoke-RestMethod http://127.0.0.1:18765/api/v1/library -TimeoutSec 10
+            $memories = Invoke-RestMethod http://127.0.0.1:18765/api/v1/memories -TimeoutSec 10
+            $context = Invoke-RestMethod http://127.0.0.1:18765/api/v1/settings/context -TimeoutSec 10
+            if ($context.contextMessages -lt 10) { throw "上下文设置接口异常" }
+            $memory = Invoke-RestMethod http://127.0.0.1:18765/api/v1/memories -Method Post -ContentType "application/json" -Body '{"title":"CI smoke test","content":"temporary memory","category":"测试"}'
+            Invoke-RestMethod "http://127.0.0.1:18765/api/v1/memories/$($memory.id)" -Method Delete | Out-Null
             $page = Invoke-WebRequest http://127.0.0.1:18765/ -TimeoutSec 10
             if ($page.StatusCode -ne 200) { throw "前端资源加载失败" }
           } finally {
