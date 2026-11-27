@@ -188,3 +188,87 @@ jobs:
         shell: pwsh
         run: |
           Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "产物上传失败：请检查上传日志及 Actions 存储配额。安装包不可交付，未发布 Release。" -Encoding UTF8
+
+  fresh-install:
+    name: 新版全新安装独立验收
+    runs-on: windows-latest
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 配置 Java 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          java-package: jdk+jmods
+          cache: maven
+
+      - name: 构建中文前端
+        working-directory: web
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: 编译服务端
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: 生成内置 Java 运行时
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path desktop/runtime | Out-Null
+          jlink --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.zipfs,jdk.localedata,jdk.charsets,jdk.management,jdk.naming.dns,jdk.security.auth,jdk.crypto.cryptoki --bind-services --strip-debug --no-header-files --no-man-pages --compress=2 --output desktop/runtime/jre
+
+      - name: 准备服务端文件
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path desktop/backend | Out-Null
+          Copy-Item aibot-agent-server/target/aibot-agent-server-0.2.0.jar desktop/backend/aibot-agent-server.jar
+
+      - name: 安装桌面打包依赖
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: 生成 Windows 安装程序
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:win
+
+      - name: 新版独立全新安装与启动验收
+        shell: pwsh
+        run: |
+          $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          $installer = (Resolve-Path "desktop/dist/AIBOT-Agent-Setup-$version-x64.exe").Path
+          $target = Join-Path $env:RUNNER_TEMP "AIBOTFresh"
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP "AIBOTFreshAppData"
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "AIBOTFreshLocalAppData"
+          New-Item -ItemType Directory -Force -Path $env:APPDATA,$env:LOCALAPPDATA | Out-Null
+          try {
+            $process = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList "/S /currentuser /D=$target"
+            if ($process.ExitCode -ne 0) { throw "新版全新安装失败：$($process.ExitCode)" }
+            $exe = Join-Path $target "AIBOT Agent.exe"
+            if (-not (Test-Path $exe)) { throw "新版全新安装未生成主程序" }
+            Start-Process -FilePath $exe | Out-Null
+            $deadline = (Get-Date).AddMinutes(2)
+            $ready = $false
+            while ((Get-Date) -lt $deadline) {
+              try {
+                $status = Invoke-RestMethod http://127.0.0.1:18765/api/v1/system/status -TimeoutSec 3
+                if ($status.product -eq "AIBOT Agent" -and $status.version -eq $version) { $ready = $true; break }
+              } catch {}
+              Start-Sleep -Seconds 2
+            }
+            if (-not $ready) { throw "新版全新安装启动失败" }
+            $computer = Invoke-RestMethod http://127.0.0.1:18765/api/v1/computer -TimeoutSec 10
+            if ($computer.enabled -ne $false) { throw "全新安装电脑控制权限必须默认关闭" }
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "新版全新安装、启动及默认权限通过；覆盖升级仍需独立验收。"
+          } finally {
+            Get-Process -Name "AIBOT Agent" -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+
