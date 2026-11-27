@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,6 +14,20 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest
 class ComputerUseControllerTest {
     @Autowired ComputerUseService computer;
+
+    @Test
+    void revokedInputCannotExecuteEvenInAutomaticMode() {
+        try {
+            computer.updatePermission(new ComputerUseService.PermissionRequest(true, false, true, "automatic"));
+            computer.updatePermission(new ComputerUseService.PermissionRequest(true, false, false, "automatic"));
+            var args = JsonMapper.builder().build().createObjectNode().put("direction", "down").put("amount", 1);
+            var error = assertThrows(ResponseStatusException.class,
+                () -> computer.execute("computer_scroll", args, "revoked-task", null));
+            assertEquals(403, error.getStatusCode().value());
+        } finally {
+            computer.updatePermission(new ComputerUseService.PermissionRequest(false, false, false, "ask"));
+        }
+    }
 
     @Test
     void computerPermissionsAreOptInAndCanBeRevoked() {

@@ -63,7 +63,9 @@ public class ComputerUseService {
         save("computer_screen_capture_enabled", Boolean.toString(request.screenCaptureEnabled()));
         save("computer_input_control_enabled", Boolean.toString(request.inputControlEnabled()));
         save("computer_approval_mode", request.approvalMode());
-        if (!request.enabled()) taskApprovedConversations.clear();
+        // Any permission change invalidates outstanding and task-wide approvals.
+        taskApprovedConversations.clear();
+        approvals.values().forEach(future -> future.complete("deny"));
         return status();
     }
 
@@ -141,6 +143,7 @@ public class ComputerUseService {
     private Map<String, Object> click(JsonNode args, String conversationId, SseEmitter emitter) throws Exception {
         requireInput();
         approve("点击屏幕坐标", "computer_click", Map.of("x", args.path("x").asInt(), "y", args.path("y").asInt()), conversationId, emitter);
+        requireInput();
         Rectangle b = screenBounds();
         int x = coordinate(args.path("x").asInt(), b.width) + b.x;
         int y = coordinate(args.path("y").asInt(), b.height) + b.y;
@@ -161,6 +164,7 @@ public class ComputerUseService {
         if (text.isBlank() || text.length() > 4000) throw bad("输入文本不能为空且不能超过 4000 个字符");
         approve("输入文本（" + Math.min(text.length(), 40) + " 字符预览）", "computer_type",
             Map.of("preview", text.substring(0, Math.min(text.length(), 80))), conversationId, emitter);
+        requireInput();
         Clipboard clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
         java.awt.datatransfer.Transferable previous = null;
         try { previous = clipboard.getContents(null); } catch (Exception ignored) {}
@@ -177,6 +181,7 @@ public class ComputerUseService {
         requireInput();
         String key = args.path("key").asString("").toUpperCase(java.util.Locale.ROOT);
         approve("按键 " + key, "computer_press_key", Map.of("key", key), conversationId, emitter);
+        requireInput();
         int[] keys = keyCodes(key);
         Robot r = robot();
         for (int i = 0; i < keys.length - 1; i++) r.keyPress(keys[i]);
@@ -191,6 +196,7 @@ public class ComputerUseService {
         int amount = Math.max(1, Math.min(5, args.path("amount").asInt(1)));
         if (!List.of("up", "down").contains(direction)) throw bad("滚动方向不合法");
         approve("滚动屏幕 " + direction, "computer_scroll", Map.of("direction", direction, "amount", amount), conversationId, emitter);
+        requireInput();
         robot().mouseWheel("down".equals(direction) ? amount : -amount);
         return Map.of("success", true, "action", "scroll", "direction", direction, "amount", amount);
     }
@@ -229,8 +235,9 @@ public class ComputerUseService {
         try {
             emitter.send(SseEmitter.event().name("computer_approval").data(details));
             String decision = future.get(120, TimeUnit.SECONDS);
-            if ("allow_task".equals(decision) && conversationId != null) taskApprovedConversations.add(conversationId);
             if ("deny".equals(decision)) throw forbidden("用户拒绝了电脑操作");
+            requireInput();
+            if ("allow_task".equals(decision) && conversationId != null) taskApprovedConversations.add(conversationId);
         } catch (java.util.concurrent.TimeoutException ex) {
             throw forbidden("电脑操作授权超时，已取消");
         } catch (InterruptedException ex) {
@@ -245,6 +252,7 @@ public class ComputerUseService {
     }
 
     private void requireInput() {
+        if (!enabled()) throw forbidden("电脑控制权限已关闭");
         if (!bool("computer_input_control_enabled", false)) throw forbidden("鼠标和键盘控制权限未开启");
     }
 
