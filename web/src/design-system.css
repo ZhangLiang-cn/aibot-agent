@@ -392,3 +392,26 @@ body[data-theme="dark"]{--bg:#111a28;--surface:#192537;--surface-soft:#1d2b40;--
 @media(max-width:560px){.topbar-model{display:none}.page-content{padding:14px}.chat-layout{margin:-14px;grid-template-columns:1fr}.conversation-sidebar{display:none}.quick-start-list{grid-template-columns:1fr}.quick-start-item{min-height:50px}.unified-tools{gap:3px}.toolbar-button{padding:0 6px}.local-chip{padding:0 6px}.context-panel{width:min(320px,calc(100vw - 72px))}}
 @media(max-height:760px){.home-stage{gap:18px;padding-top:18px;padding-bottom:20px}.unified-composer textarea{min-height:82px}.quick-start-item{min-height:52px}.sidebar-history{margin-top:10px}}
 }
+
+/* V0.7.1 readable typography: explicit component selectors must not bypass the 13px floor. */
+#app .app-shell .sidebar-history>p{font-size:14px;line-height:1.5}
+#app .app-shell .chat-heading span,#app .app-shell .composer-footer span{font-size:13px}
+#app .app-shell .settings-nav button strong{font-size:14px}
+#app .app-shell .settings-nav button small{font-size:13px;line-height:1.45}
+#app .app-shell .settings-section-head p,#app .app-shell .settings-section>p{font-size:14px;line-height:1.55}
+#app .app-shell .settings-card h4{font-size:15px}
+#app .app-shell .settings-card p{font-size:13px}
+#app .app-shell .setting-row strong{font-size:14px}
+#app .app-shell .settings-summary-grid span{font-size:13px}
+#app .app-shell .context-panel-head>div>span{display:none}
+#app .app-shell .context-section-head strong{font-size:14px}
+#app .app-shell .context-section-head>span,#app .app-shell .context-link{font-size:13px}
+#app .app-shell .context-value-row strong{font-size:14px}
+#app .app-shell .context-value-row small{font-size:13px}
+#app .app-shell .permission-line strong{font-size:13px}
+#app .app-shell .permission-hero p,#app .app-shell .permission-state{font-size:13px}
+#app .app-shell .active-capabilities button{font-size:13px}
+#app .app-shell .search-box input{font-size:14px}
+#app .app-shell .extension-card p,#app .app-shell .memory-card p{font-size:14px}
+#app .app-shell .approval-detail small,#app .app-shell .approval-detail pre{font-size:13px}
+#app .app-shell .model-details small,#app .app-shell .provider-text small,#app .app-shell .library-file small{font-size:13px}
