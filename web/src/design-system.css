@@ -62,7 +62,7 @@ button svg{flex:0 0 auto}
 .history-row svg{width:15px;height:15px;color:#91a0b4}
 .history-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .history-row:hover{background:#edf2f8;color:#314764}
-.sidebar-history>p{margin:7px 6px;color:#9aa5b4;font-size:.76rem}
+.sidebar-history>p{margin:7px 6px;color:#9aa5b4;font-size:14px;line-height:1.5}
 .sidebar-bottom{display:flex;flex-direction:column;gap:8px;margin-top:auto;padding:10px 3px 0;border-top:1px solid var(--line)}
 .sidebar-bottom .nav-item{height:38px;flex-basis:38px}
 .local-note{display:flex;align-items:center;gap:8px;padding:3px 8px;color:#8793a4;font-size:.72rem}
@@ -369,6 +369,7 @@ html,body,#app{width:100%;height:100%;min-width:0;min-height:0;margin:0;overflow
 body{min-width:0;background:#e9eef5;color:var(--text);font-size:15px;line-height:1.5}#app{padding:8px;background:#e9eef5}
 .app-shell{width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;border:1px solid #dbe3ed;border-radius:12px;background:var(--bg);box-shadow:0 2px 16px rgba(25,42,65,.09)}
 .app-shell :where(button,input,select,textarea,label,p,span,strong,small,li,a,th,td,dt,dd,summary,code,pre,.nav-caption,.history-title,.local-note,.topbar-status,.topbar-model,.composer-topline,.mode-note,.home-section-title,.quick-start-item,.context-section-head,.context-value-row,.context-list-item,.context-empty,.context-action,.permission-line,.context-footnote,.status-text,.settings-nav,.settings-section-head,.settings-card,.setting-control,.setting-check,.settings-hint,.setting-row,.settings-summary-grid,.library-footnote,.market-footnote,.extension-source,.memory-source,.message-role,.thinking-line,.chat-heading,.conversation-row,.filter-tabs,.market-scope,.capability-tabs,.search-box,.empty-inline,.empty-state,.library-row,.library-list-head,.model-row,.provider-row,.connector-add,.mcp-tool,.toast-message){font-size:max(13px,.93em)}
+.app-shell .sidebar-history>p{font-size:14px;line-height:1.5}
 .sidebar{width:var(--sidebar-width);flex:0 0 var(--sidebar-width);padding:17px 12px 12px;background:#f7f9fc}.brand{min-height:48px;gap:11px;padding:2px 8px 20px}.brand-mark{width:38px;height:38px;flex:0 0 38px;border-radius:8px;background:#edf3fc;border-color:#d8e3f1}.brand-text strong{font-size:20px;font-weight:760;letter-spacing:-.025em;color:#1c2b40}
 .nav-caption{padding:13px 10px 6px;color:#77869a;font-size:14px;font-weight:650;letter-spacing:0}.nav-item{height:42px;flex-basis:42px;gap:11px;padding:0 11px;border-radius:6px;font-size:15px;font-weight:560}.nav-item svg{width:18px;height:18px}.nav-item.active{border-color:#dbe6f5;background:#eaf1fc;color:#245bb7}.history-title{padding:0 7px 7px;color:#718097;font-size:14px}.history-row{min-height:36px;padding:7px 6px;border-radius:6px;font-size:14px;color:#596a80}.sidebar-bottom{padding:10px 3px 0}.local-note{padding:5px 8px;color:#65758a;font-size:14px}
 .topbar{height:64px;flex:0 0 64px;padding:0 24px;background:#fff}.topbar-title h1{font-size:20px;font-weight:700;letter-spacing:-.02em;color:#202f44}.topbar-actions{gap:10px}.topbar-status,.topbar-model{height:34px;padding:0 10px;border-radius:6px;font-size:14px;color:#56677e;background:#fbfcfe}.app-icon-button{width:36px;height:36px;flex-basis:36px;border-radius:6px}
