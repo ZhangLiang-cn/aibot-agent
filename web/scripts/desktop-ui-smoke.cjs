@@ -33,11 +33,24 @@ async function inspectLayout(page, label, width) {
       contextVisible: !!context,
       contextWidth: context?.getBoundingClientRect().width ?? 0,
       rootFontSize: getComputedStyle(root).fontSize,
-      devicePixelRatio: window.devicePixelRatio
+      devicePixelRatio: window.devicePixelRatio,
+      appRadius: Number.parseFloat(getComputedStyle(app).borderTopLeftRadius),
+      visibleTextMetrics: Array.from(document.querySelectorAll('.app-shell *')).flatMap(el => {
+        const directText = Array.from(el.childNodes).filter(node => node.nodeType === 3).map(node => node.textContent).join(' ').trim()
+        const text = directText || el.value || el.getAttribute('placeholder') || ''
+        if (!text.trim() || !el.getClientRects().length) return []
+        const fontSize = Number.parseFloat(getComputedStyle(el).fontSize)
+        return Number.isFinite(fontSize) ? [{ tag: el.tagName.toLowerCase(), className: typeof el.className === 'string' ? el.className : '', text: text.trim().slice(0, 48), fontSize }] : []
+      }),
+      minVisibleTextFont: 99
     }
   })
   const offenders = ['rootScrollWidth', 'appScrollWidth', 'mainScrollWidth', 'contentScrollWidth']
     .filter(key => metrics[key] > (key === 'contentScrollWidth' ? metrics.contentClientWidth : width) + 2)
+  if (metrics.appRadius < 11.5) throw new Error(`${label}: app shell radius should be 12px, got ${metrics.appRadius}px`)
+  const tinyText = metrics.visibleTextMetrics.filter(item => item.fontSize < 12.9)
+  if (tinyText.length) throw new Error(`${label}: visible UI text below 13px: ${JSON.stringify(tinyText.slice(0, 12))}`)
+  metrics.minVisibleTextFont = Math.min(...metrics.visibleTextMetrics.map(item => item.fontSize).concat([99]))
   if (offenders.length) {
     throw new Error(`${label}: horizontal overflow at ${width}px: ${offenders.map(key => key + '=' + metrics[key]).join(', ')}`)
   }
@@ -87,11 +100,17 @@ async function main() {
       await page.waitForSelector('.context-panel', { state: 'detached', timeout: 8000 })
 
       const chat = await goTo(page, 'chat', '.chat-layout', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'chat-' + suffix + '.png') })
       const tasks = await goTo(page, 'tasks', '.task-history', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'tasks-' + suffix + '.png') })
       const tools = await goTo(page, 'tools', '.capability-tabs', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'tools-' + suffix + '.png') })
       const library = await goTo(page, 'library', '.library-list', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'library-' + suffix + '.png') })
       const memory = await goTo(page, 'memory', '.memory-list', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'memory-' + suffix + '.png') })
       const settings = await goTo(page, 'settings', '.settings-layout', item.width)
+      await page.screenshot({ path: path.join(outputDir, 'settings-' + suffix + '.png') })
 
       await page.locator('.settings-nav button').filter({ hasText: '通知与提醒' }).click()
       await page.waitForSelector('.settings-section input[type="checkbox"]', { timeout: 8000 })
@@ -139,6 +158,8 @@ async function main() {
         notificationSettingsVisible: true,
         themeToggle: 'passed',
         darkContext,
+        appRadius: home.appRadius,
+        minVisibleTextFont: Math.min(home.minVisibleTextFont, chat.minVisibleTextFont, tasks.minVisibleTextFont, tools.minVisibleTextFont, library.minVisibleTextFont, memory.minVisibleTextFont, settings.minVisibleTextFont),
         result: 'passed'
       })
       await context.close()

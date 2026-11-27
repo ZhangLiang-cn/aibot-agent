@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: windows-package-${{ github.ref }}
@@ -171,24 +171,47 @@ jobs:
           $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
           @("## Windows 安装包验收", "安装、覆盖升级哨兵文件、启动、接口及 UI 回归已通过。", "文件：$($file.Name)", "字节数：$($file.Length)", "SHA256：$hash", "此记录不代表产物上传或 Release 发布成功。") | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
 
-      - name: 保存已验收安装包与界面截图（不自动发布）
-        id: validated_artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: aibot-windows-validated
-          path: |
-            desktop/dist/AIBOT-Agent-Setup-*-x64.exe
-            artifacts/aibot-ui/
-          if-no-files-found: error
-          retention-days: 1
-          compression-level: 0
-
-      - name: 记录产物上传失败
-        if: ${{ failure() && steps.validated_artifact.outcome == 'failure' }}
+      - name: 准备 Windows 预览版发布文件
+        id: release_meta
         shell: pwsh
         run: |
-          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "产物上传失败：请检查上传日志及 Actions 存储配额。安装包不可交付，未发布 Release。" -Encoding UTF8
+          $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          $installer = "desktop/dist/AIBOT-Agent-Setup-$version-x64.exe"
+          if (-not (Test-Path $installer)) { throw "找不到已验收安装包：$installer" }
+          if (-not (Test-Path "artifacts/aibot-ui/ui-smoke-report.json")) { throw "缺少 UI 回归报告，禁止发布" }
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          Compress-Archive -Path "artifacts/aibot-ui/*" -DestinationPath "artifacts/AIBOT-Agent-V$version-UI-Validation.zip" -Force
+          "version=$version" | Add-Content -Path $env:GITHUB_OUTPUT
+          "sha256=$hash" | Add-Content -Path $env:GITHUB_OUTPUT
+          @(
+            "## Windows 安装包验收",
+            "全新安装、覆盖升级、用户数据保留、安装后启动、接口及 UI 回归均已通过。",
+            "文件：$(Split-Path $installer -Leaf)",
+            "SHA256：$hash",
+            "此发布为滚动预览版，正式版仍需单独验收。"
+          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
 
+      - name: 发布 Windows 预览安装包（使用 Release 资产，不占用 Actions 产物配额）
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.release_meta.outputs.version }}
+          name: AIBOT Agent V${{ steps.release_meta.outputs.version }} Windows x64 预览版
+          target_commitish: ${{ github.sha }}
+          draft: false
+          prerelease: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            desktop/dist/AIBOT-Agent-Setup-${{ steps.release_meta.outputs.version }}-x64.exe
+            artifacts/AIBOT-Agent-V${{ steps.release_meta.outputs.version }}-UI-Validation.zip
+          body: |
+            AIBOT Agent V${{ steps.release_meta.outputs.version }} Windows x64 预览版。
+
+            本版本已完成 CI、Windows 全新安装、覆盖升级、用户数据保留、电脑控制权限默认关闭及 UI 视口/DPI 回归。
+
+            安装包 SHA256：${{ steps.release_meta.outputs.sha256 }}
+
+            这是持续迭代预览版，不代表正式版发布。
   fresh-install:
     name: 新版全新安装独立验收
     runs-on: windows-latest
