@@ -137,7 +137,7 @@ async function sendMessage(){
   const handleBlock=block=>{let eventName='message';const lines=[];block.split(/\r?\n/).forEach(line=>{if(line.startsWith('event:'))eventName=line.slice(6).trim();if(line.startsWith('data:'))lines.push(line.slice(5).trimStart())});const data=lines.join('\n');if(!data)return;if(eventName==='meta')conversationId.value=JSON.parse(data).conversationId;else if(eventName==='delta'){assistant.content+=data;scrollChat()}else if(eventName==='computer_approval'){computerApproval.value=JSON.parse(data)}else if(eventName==='computer_action'){const action=JSON.parse(data);if(action.status==='blocked')notify(action.message||'电脑操作被阻止')}else if(eventName==='error')throw new Error(JSON.parse(data).message||'模型调用失败');else if(eventName==='done'){const result=JSON.parse(data);conversationId.value=result.conversationId;if(!assistant.content&&result.message)assistant.content=result.message}}
   while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let boundary;while((boundary=buffer.indexOf('\n\n'))>=0){const block=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);handleBlock(block)}}
   if(buffer.trim())handleBlock(buffer);if(!assistant.content)assistant.content='模型没有返回文本内容。';await loadConversations()
- }catch(e){if(e.name==='AbortError'){assistant.content+='\n[已停止接收]'}else{assistant.content=assistant.content||('请求失败：'+e.message);notify(e.message)}}finally{abortChat=null;chatLoading.value=false;await scrollChat()}
+ }catch(e){if(e.name==='AbortError'){assistant.content+='\n[已停止接收]'}else{assistant.content=assistant.content||('请求失败：'+e.message);notify(e.message)}}finally{abortChat=null;chatLoading.value=false;try{models.value=await api('/api/v1/models')}catch{};await scrollChat()}
 }
 async function loadConversations(){conversations.value=await api('/api/v1/conversations?limit=50')}
 function formatTime(value){if(!value)return '刚刚';const d=new Date(value.replace(' ','T')+(value.includes('Z')?'':'Z'));return Number.isNaN(d.getTime())?value:d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}
@@ -321,7 +321,7 @@ onMounted(()=>{
     <div class="home-stage">
      <div class="home-intro">
       <div class="hero-copy">
-       <h1>把复杂工作，交给 AIBOT</h1>
+       <h1>把复杂工作，交给 AIBOT</h1><p>在本机写文档、整理资料、规划任务，并按授权调用工具。</p><button class="hero-example" @click="setPrompt('请帮我把一项复杂工作拆解成步骤，并列出交付物和验收标准。')">试试：拆解一项复杂工作 <ArrowRight :size="14"/></button>
       </div>
       <div class="mode-switch" role="group" aria-label="选择工作模式">
        <button :class="{active:workMode==='chat'}" @click="chooseMode('chat')"><MessageSquare :size="17"/> 对话</button>
@@ -339,10 +339,10 @@ onMounted(()=>{
       <div class="unified-actions">
        <div class="unified-tools">
         <button class="icon-button" title="添加资料" @click="attachmentPicker=true"><Paperclip :size="17"/></button>
-        <button class="local-chip" :class="{authorized:computerSettings.enabled}" title="电脑控制权限设置" @click="computerModal=true"><Monitor :size="16"/><span>电脑控制</span><em>{{computerSettings.enabled?'已授权':'未授权'}}</em></button>
-        <button class="toolbar-button" @click="openCapabilities('expert')"><Users :size="16"/>专家</button>
-        <button class="toolbar-button" @click="openCapabilities('skill')"><Layers :size="16"/>技能</button>
-        <button class="toolbar-button" @click="marketTab='mcp';go('tools')"><Puzzle :size="16"/>连接器</button>
+        <button class="local-chip" :class="{authorized:computerSettings.enabled&&computerSettings.available}" title="电脑控制权限设置" @click="computerModal=true"><Monitor :size="16"/><span>电脑控制</span><em>{{!computerSettings.available?'不可用':computerSettings.enabled?'已授权':'未授权'}}</em></button>
+        <button class="toolbar-button" @click="openCapabilities('expert')"><Users :size="16"/>专家 <em v-if="selectedExpertIds.length">{{selectedExpertIds.length}}</em></button>
+        <button class="toolbar-button" @click="openCapabilities('skill')"><Layers :size="16"/>技能 <em v-if="selectedSkillIds.length">{{selectedSkillIds.length}}</em></button>
+        <button class="toolbar-button" @click="marketTab='mcp';go('tools')"><Puzzle :size="16"/>连接器 <em v-if="connections.length">{{connections.length}}</em></button>
        </div>
        <div class="unified-submit">
         <select v-model="chosenModelId" aria-label="选择模型"><option value="">默认模型</option><option v-for="m in enabledModels" :key="m.id" :value="m.id">{{m.name}}</option></select>
@@ -354,7 +354,7 @@ onMounted(()=>{
       <div class="home-section-title"><h2>常用任务</h2></div>
       <div class="quick-start-list">
        <button v-for="item in recommendations" :key="item.name" class="quick-start-item" @click="setPrompt(item.prompt)">
-        <component :is="item.icon" :size="18"/><strong>{{item.name}}</strong><ArrowRight :size="15"/>
+        <component :is="item.icon" :size="22"/><span><strong>{{item.name}}</strong><small>{{item.desc}}</small></span><ArrowRight :size="15"/>
        </button>
       </div>
      </div>
