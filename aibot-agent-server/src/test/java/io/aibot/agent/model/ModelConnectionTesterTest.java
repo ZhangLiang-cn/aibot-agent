@@ -16,6 +16,16 @@ class ModelConnectionTesterTest {
         assertEquals("模型服务请求过于频繁或触发限流。请稍后重试，或切换到其他模型。", ModelErrorTranslator.toUserMessage(429, "rate_limit_exceeded"));
     }
     @Test
+    void rejectsEmptySuccessfulResponses() {
+        for (String reply : new String[] {null, "", "   "}) {
+            var error = org.junit.jupiter.api.Assertions.assertThrows(ModelApiException.class,
+                    () -> ModelConnectionTester.validateReply(reply));
+            assertEquals(502, error.statusCode());
+            assertEquals("UNAVAILABLE", ModelErrorTranslator.healthCode(error));
+        }
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> ModelConnectionTester.validateReply("连接成功"));
+    }
+    @Test
     void buildsChatCompletionEndpointFromVersionedBaseUrl() {
         assertEquals("https://api.example.com/v1/chat/completions",
                 ModelConnectionTester.chatEndpoint("https://api.example.com/v1/").toString());
