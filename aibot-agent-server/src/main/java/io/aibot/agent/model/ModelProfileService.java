@@ -21,8 +21,9 @@ public class ModelProfileService {
     }
 
     public List<ModelProfileView> list() {
-        return jdbc.query("SELECT * FROM model_profiles ORDER BY updated_at DESC",
-                (rs, row) -> view(map(rs)));
+        List<ModelProfile> profiles = jdbc.query("SELECT * FROM model_profiles ORDER BY updated_at DESC",
+                (rs, row) -> map(rs));
+        return profiles.stream().map(this::view).toList();
     }
 
     public ModelProfile get(String id) {
