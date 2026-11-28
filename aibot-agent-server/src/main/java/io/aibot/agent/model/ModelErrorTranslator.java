@@ -26,7 +26,11 @@ public final class ModelErrorTranslator {
     public static String toUserMessage(Throwable error) {
         Throwable current = error;
         while (current != null) {
-            if (current instanceof ModelApiException api) return toUserMessage(api.statusCode(), api.responseBody());
+            if (current instanceof ModelApiException api) {
+                if (api.statusCode() != 0) return toUserMessage(api.statusCode(), api.responseBody());
+                if (api.getCause() != null) { current = api.getCause(); continue; }
+                return toUserMessage(0, api.responseBody());
+            }
             if (current instanceof HttpTimeoutException) return toUserMessage(408, "timeout");
             if (current instanceof UnknownHostException) return toUserMessage(0, "unknownhost");
             if (current instanceof ConnectException) return toUserMessage(0, "connectexception");

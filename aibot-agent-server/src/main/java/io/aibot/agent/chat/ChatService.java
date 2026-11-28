@@ -14,6 +14,8 @@ import io.aibot.agent.agent.AgentProfile;
 import io.aibot.agent.computer.ComputerUseService;
 import io.aibot.agent.agent.AgentProfileService;
 import io.aibot.agent.model.ModelConnectionTester;
+import io.aibot.agent.model.ModelApiException;
+import io.aibot.agent.model.ModelErrorTranslator;
 import io.aibot.agent.model.ModelProfile;
 import io.aibot.agent.model.ModelProfileService;
 import tools.jackson.databind.JsonNode;
