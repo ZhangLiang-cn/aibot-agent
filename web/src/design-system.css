@@ -430,3 +430,14 @@ body[data-theme="dark"] .model-health-chip.healthy{background:#17372e;border-col
 body[data-theme="dark"] .model-health-chip.unhealthy{background:#402323;border-color:#74403c;color:#ffaaa2}
 body[data-theme="dark"] .model-health-chip.warning{background:#3a321e;border-color:#6e5b2d;color:#f2d27c}
 @media(max-width:900px){.model-health-chip{display:none}.topbar-model select{max-width:150px}}
+
+/* V0.7.2 computer permission and three-layer runtime status */
+.computer-health-chip{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:#f7f8fa;color:#66758a;font-size:13px;white-space:nowrap}
+.computer-health-chip .status-dot{width:7px;height:7px;border-radius:50%;background:#9aa7b7}
+.computer-health-chip.enabled{color:#18794e;background:#effaf4;border-color:#cdebd9}.computer-health-chip.enabled .status-dot{background:#22a06b}
+.computer-health-chip.unavailable{color:#9a6700;background:#fff8e6;border-color:#f2dfad}.computer-health-chip.unavailable .status-dot{background:#d69e16}
+.settings-warning{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+@media(max-width:1120px){.computer-health-chip{display:none}}
+body[data-theme="dark"] .computer-health-chip{background:#1d2b40;border-color:#40536d;color:#b9c7da}
+body[data-theme="dark"] .computer-health-chip.enabled{background:#17372e;border-color:#285f4c;color:#8be0b2}
+body[data-theme="dark"] .computer-health-chip.unavailable{background:#3a321e;border-color:#6e5b2d;color:#f2d27c}

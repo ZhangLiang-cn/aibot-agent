@@ -59,9 +59,13 @@ public class ComputerUseService {
         if (request == null) throw bad("电脑权限设置不能为空");
         if (!List.of("ask", "automatic").contains(request.approvalMode()))
             throw bad("操作授权模式不合法");
+        boolean desktopAvailable = !GraphicsEnvironment.isHeadless();
+        if (request.enabled() && !desktopAvailable)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "未检测到可交互桌面会话。请在已登录的 Windows 桌面中启动 AIBOT，然后点击“重新检测桌面会话”。");
         save("computer_control_enabled", Boolean.toString(request.enabled()));
-        save("computer_screen_capture_enabled", Boolean.toString(request.screenCaptureEnabled()));
-        save("computer_input_control_enabled", Boolean.toString(request.inputControlEnabled()));
+        save("computer_screen_capture_enabled", Boolean.toString(request.enabled() && desktopAvailable && request.screenCaptureEnabled()));
+        save("computer_input_control_enabled", Boolean.toString(request.enabled() && desktopAvailable && request.inputControlEnabled()));
         save("computer_approval_mode", request.approvalMode());
         // Any permission change invalidates outstanding and task-wide approvals.
         taskApprovedConversations.clear();
