@@ -284,12 +284,20 @@ jobs:
           $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
           $installer = (Resolve-Path "desktop/dist/AIBOT-Agent-Setup-$version-x64.exe").Path
           $target = Join-Path $env:RUNNER_TEMP "AIBOTFresh"
-          $env:APPDATA = Join-Path $env:RUNNER_TEMP "AIBOTFreshAppData"
-          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "AIBOTFreshLocalAppData"
-          New-Item -ItemType Directory -Force -Path $env:APPDATA,$env:LOCALAPPDATA | Out-Null
+          $realAppData = $env:APPDATA
+          $realLocalAppData = $env:LOCALAPPDATA
+          $freshAppData = Join-Path $env:RUNNER_TEMP "AIBOTFreshAppData"
+          $freshLocalAppData = Join-Path $env:RUNNER_TEMP "AIBOTFreshLocalAppData"
+          New-Item -ItemType Directory -Force -Path $freshAppData,$freshLocalAppData | Out-Null
           try {
+            # Keep Windows shell folders intact for NSIS, as in the upgrade test.
             $process = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList "/S /currentuser /D=$target"
-            if ($process.ExitCode -ne 0) { throw "新版全新安装失败：$($process.ExitCode)" }
+            if ($process.ExitCode -ne 0) {
+              Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-5); Id=1000,1001} -ErrorAction SilentlyContinue | Select-Object -First 8 TimeCreated,Id,Message | Format-List | Out-Host
+              throw "新版全新安装失败：$($process.ExitCode)"
+            }
+            $env:APPDATA = $freshAppData
+            $env:LOCALAPPDATA = $freshLocalAppData
             $exe = Join-Path $target "AIBOT Agent.exe"
             if (-not (Test-Path $exe)) { throw "新版全新安装未生成主程序" }
             Start-Process -FilePath $exe | Out-Null
@@ -308,5 +316,7 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "新版全新安装、启动及默认权限通过；覆盖升级仍需独立验收。"
           } finally {
             Get-Process -Name "AIBOT Agent" -ErrorAction SilentlyContinue | Stop-Process -Force
+            $env:APPDATA = $realAppData
+            $env:LOCALAPPDATA = $realLocalAppData
           }
 
