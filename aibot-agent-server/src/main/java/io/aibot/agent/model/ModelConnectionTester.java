@@ -37,11 +37,18 @@ public class ModelConnectionTester {
             if (response.statusCode() < 200 || response.statusCode() >= 300) throw new ModelApiException(response.statusCode(), response.body());
             JsonNode root = mapper.readTree(response.body());
             String reply = root.path("choices").path(0).path("message").path("content").asString("");
+            validateReply(reply);
             return Map.of("success", true, "message", "模型连接成功", "reply", reply);
         } catch (ModelApiException exception) {
             throw exception;
         } catch (Exception exception) {
             throw new ModelApiException("Model connection failed", exception);
+        }
+    }
+
+    static void validateReply(String reply) {
+        if (reply == null || reply.isBlank()) {
+            throw new ModelApiException(502, "Empty or incompatible chat completion");
         }
     }
 
