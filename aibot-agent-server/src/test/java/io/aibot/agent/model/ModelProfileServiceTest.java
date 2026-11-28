@@ -36,6 +36,16 @@ class ModelProfileServiceTest {
     }
 
     @Test
+    void persistsModelHealthForUiStatus() {
+        ModelProfileView created = models.save(new ModelProfileRequest(null, "健康状态测试", "OpenAI 兼容接口",
+                "https://api.example.com/v1", "test-model", "sk-health-test-key", 0.7, 2048, true));
+        models.recordHealth(created.id(), "INSUFFICIENT_BALANCE", "模型服务额度不足。");
+        ModelProfileView refreshed = models.list().stream().filter(x -> x.id().equals(created.id())).findFirst().orElseThrow();
+        assertEquals("INSUFFICIENT_BALANCE", refreshed.healthStatus());
+        assertEquals("模型服务额度不足。", refreshed.lastError());
+        assertTrue(refreshed.lastCheckedAt() != null && !refreshed.lastCheckedAt().isBlank());
+    }
+    @Test
     void keepsExistingSecretWhenEditingWithoutAReplacementKey() {
         ModelProfileView created = models.save(new ModelProfileRequest(
                 null, "测试模型", "OpenAI 兼容接口", "https://api.example.com/v1",

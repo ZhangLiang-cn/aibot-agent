@@ -219,8 +219,9 @@ public class ChatService {
                 try (Stream<String> lines = response.body()) {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {
                         String error = lines.limit(20).reduce("", (a, b) -> a + b + "\\n");
-                        throw new IllegalStateException("模型服务返回 HTTP " + response.statusCode() + "：" + error);
+                        throw new ModelApiException(response.statusCode(), error);
                     }
+                    models.recordHealth(model.id(), "AVAILABLE", "");
                     var iterator = lines.iterator();
                     while (iterator.hasNext()) {
                         String line = iterator.next();
@@ -302,8 +303,11 @@ public class ChatService {
             }
             throw new IllegalStateException("电脑操作步骤已达到本轮上限，已停止继续执行。");
         } catch (Exception exception) {
+            String userMessage = safeMessage(exception);
+            try { models.recordHealth(model.id(), ModelErrorTranslator.healthCode(exception), userMessage); }
+            catch (Exception ignored) { /* Health telemetry must not hide the original model error. */ }
             try {
-                emitter.send(SseEmitter.event().name("error").data(Map.of("message", safeMessage(exception))));
+                emitter.send(SseEmitter.event().name("error").data(Map.of("message", userMessage)));
             } catch (Exception ignored) {
                 // The client may already have disconnected.
             }
@@ -319,9 +323,5 @@ public class ChatService {
         private final StringBuilder arguments = new StringBuilder();
     }
 
-    private String safeMessage(Exception exception) {
-        String message = exception.getMessage();
-        if (message == null || message.isBlank()) return "模型调用失败，请检查配置和网络连接";
-        return message.length() > 500 ? message.substring(0, 500) : message;
-    }
+    private String safeMessage(Exception exception) { return ModelErrorTranslator.toUserMessage(exception); }
 }

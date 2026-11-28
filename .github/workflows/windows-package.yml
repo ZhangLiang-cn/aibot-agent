@@ -64,14 +64,14 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run dist:win
 
-      - name: 安装 V0.7.0 并验证 V0.7.1 覆盖升级、数据保留与电脑权限默认关闭
+      - name: 安装 V0.7.1 并验证 V0.7.2 覆盖升级、数据保留与电脑权限默认关闭
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $desktopPackage = Get-Content desktop/package.json -Raw | ConvertFrom-Json
           $version = $desktopPackage.version
-          $previousVersion = "0.7.0"
+          $previousVersion = "0.7.1"
           $installDir = Join-Path $env:RUNNER_TEMP "AIBOTAgentUpgrade"
           $previousDir = Join-Path $env:RUNNER_TEMP "AIBOTPrevious"
           $env:APPDATA = Join-Path $env:RUNNER_TEMP "AIBOTAppData"
@@ -115,8 +115,8 @@ jobs:
           # 随后安装新版并启动新版，验证覆盖升级保留原数据且新版服务可用。
           $dataDir = Join-Path (Join-Path $env:APPDATA "AIBOT Agent") "data"
           New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-          $sentinel = Join-Path $dataDir "v070-upgrade-preservation-test.txt"
-          Set-Content -Path $sentinel -Value "AIBOT V0.7.0 user data must survive V0.7.1 upgrade" -Encoding UTF8
+          $sentinel = Join-Path $dataDir "v071-upgrade-preservation-test.txt"
+          Set-Content -Path $sentinel -Value "AIBOT V0.7.1 user data must survive V0.7.2 upgrade" -Encoding UTF8
           Get-Process -Name "AIBOT Agent" -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep -Seconds 2
 

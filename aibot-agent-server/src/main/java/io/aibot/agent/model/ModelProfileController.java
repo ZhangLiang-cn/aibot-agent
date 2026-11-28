@@ -53,5 +53,16 @@ public class ModelProfileController {
         return Map.of("models",connectionTester.discover(request.baseUrl(),key));
     }
     @PostMapping("/{id}/test")
-    public Map<String, Object> test(@PathVariable String id) { return connectionTester.test(service.get(id)); }
+    public Map<String, Object> test(@PathVariable String id) {
+        try {
+            Map<String, Object> result = new java.util.HashMap<>(connectionTester.test(service.get(id)));
+            service.recordHealth(id, "AVAILABLE", "");
+            result.put("healthStatus", "AVAILABLE");
+            return result;
+        } catch (Exception exception) {
+            String message = ModelErrorTranslator.toUserMessage(exception);
+            service.recordHealth(id, ModelErrorTranslator.healthCode(exception), message);
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY, message);
+        }
+    }
 }

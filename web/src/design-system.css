@@ -415,3 +415,18 @@ body[data-theme="dark"]{--bg:#111a28;--surface:#192537;--surface-soft:#1d2b40;--
 #app .app-shell .extension-card p,#app .app-shell .memory-card p{font-size:14px}
 #app .app-shell .approval-detail small,#app .app-shell .approval-detail pre{font-size:13px}
 #app .app-shell .model-details small,#app .app-shell .provider-text small,#app .app-shell .library-file small{font-size:13px}
+
+/* V0.7.2 model availability feedback */
+.topbar-model select{max-width:210px;min-width:120px;border:0;background:transparent;color:inherit;font:inherit;outline-offset:3px;cursor:pointer}
+.model-health-chip{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:#f8fafc;color:#66758a;font-size:13px;white-space:nowrap}
+.model-health-chip .status-dot{width:7px;height:7px;border-radius:50%;background:#9aa7b7}
+.model-health-chip.healthy{color:#18794e;background:#effaf4;border-color:#cdebd9}.model-health-chip.healthy .status-dot{background:#22a06b}
+.model-health-chip.unhealthy{color:#b42318;background:#fff3f1;border-color:#f4d0ca}.model-health-chip.unhealthy .status-dot{background:#d92d20}
+.model-health-chip.warning{color:#9a6700;background:#fff8e6;border-color:#f2dfad}.model-health-chip.warning .status-dot{background:#d69e16}
+.model-last-error{display:block!important;color:#b42318!important;white-space:normal;line-height:1.45}
+.toast-action{margin-left:8px;padding:5px 9px;border:1px solid currentColor;border-radius:5px;background:transparent;color:inherit;font-size:13px;font-weight:650;cursor:pointer}
+body[data-theme="dark"] .model-health-chip{background:#1d2b40;border-color:#40536d;color:#b9c7da}
+body[data-theme="dark"] .model-health-chip.healthy{background:#17372e;border-color:#285f4c;color:#8be0b2}
+body[data-theme="dark"] .model-health-chip.unhealthy{background:#402323;border-color:#74403c;color:#ffaaa2}
+body[data-theme="dark"] .model-health-chip.warning{background:#3a321e;border-color:#6e5b2d;color:#f2d27c}
+@media(max-width:900px){.model-health-chip{display:none}.topbar-model select{max-width:150px}}
