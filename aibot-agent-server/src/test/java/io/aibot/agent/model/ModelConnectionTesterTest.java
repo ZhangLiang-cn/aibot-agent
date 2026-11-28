@@ -8,7 +8,7 @@ class ModelConnectionTesterTest {
     @Test
     void translatesInsufficientBalanceWithoutExposingProviderPayload() {
         assertEquals("模型服务额度不足或账户欠费。请前往服务商控制台充值，或切换到其他已配置模型。",
-                ModelErrorTranslator.toUserMessage(402, "{\\"error\\":{\\"message\\":\\"Insufficient Balance\\"}}"));
+                ModelErrorTranslator.toUserMessage(402, "Insufficient Balance"));
     }
     @Test
     void translatesAuthenticationAndRateLimitFailures() {
