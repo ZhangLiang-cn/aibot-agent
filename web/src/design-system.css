@@ -449,7 +449,7 @@ body[data-theme="dark"] .computer-health-chip.unavailable{background:#3a321e;bor
 .quick-start-item>span{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
 .quick-start-item strong{font-size:15px;white-space:nowrap}
 .quick-start-item small{display:block;overflow:hidden;color:#718096;font-size:13px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
-.toolbar-button em{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#eaf1fc;color:#285eb6;font-size:12px;font-style:normal;font-weight:700}
+.toolbar-button em{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#eaf1fc;color:#285eb6;font-size:13px;font-style:normal;font-weight:700}
 body[data-theme="dark"] .hero-copy p,body[data-theme="dark"] .quick-start-item small{color:#b0bfd2}
 body[data-theme="dark"] .hero-example{color:#a9c7f7}
 body[data-theme="dark"] .toolbar-button em{background:#263f65;color:#dbe8ff}
