@@ -18,6 +18,7 @@ const cases = [
 async function inspectLayout(page, label, width) {
   const metrics = await page.evaluate(() => {
     const root = document.documentElement
+    const frame = document.querySelector('.window-frame')
     const app = document.querySelector('.app-shell')
     const main = document.querySelector('.main-area')
     const content = document.querySelector('.page-content')
@@ -34,7 +35,10 @@ async function inspectLayout(page, label, width) {
       contextWidth: context?.getBoundingClientRect().width ?? 0,
       rootFontSize: getComputedStyle(root).fontSize,
       devicePixelRatio: window.devicePixelRatio,
-      appRadius: Number.parseFloat(getComputedStyle(app).borderTopLeftRadius),
+      appRadius: Number.parseFloat(getComputedStyle(frame || app).borderTopLeftRadius),
+      windowChromeVisible: !!document.querySelector('.window-chrome'),
+      windowControlCount: document.querySelectorAll('.window-controls button').length,
+      nativeSelectCount: document.querySelectorAll('.app-shell select').length,
       visibleTextMetrics: Array.from(document.querySelectorAll('.app-shell *')).flatMap(el => {
         const directText = Array.from(el.childNodes).filter(node => node.nodeType === 3).map(node => node.textContent).join(' ').trim()
         const text = directText || el.value || el.getAttribute('placeholder') || ''
@@ -47,7 +51,9 @@ async function inspectLayout(page, label, width) {
   })
   const offenders = ['rootScrollWidth', 'appScrollWidth', 'mainScrollWidth', 'contentScrollWidth']
     .filter(key => metrics[key] > (key === 'contentScrollWidth' ? metrics.contentClientWidth : width) + 2)
-  if (metrics.appRadius < 11.5) throw new Error(`${label}: app shell radius should be 12px, got ${metrics.appRadius}px`)
+  if (metrics.appRadius < 11.5) throw new Error(`${label}: window frame radius should be at least 12px, got ${metrics.appRadius}px`)
+  if (!metrics.windowChromeVisible || metrics.windowControlCount !== 3) throw new Error(`${label}: custom frameless title bar or controls are missing`)
+  if (metrics.nativeSelectCount > 0) throw new Error(`${label}: native select controls remain in the application UI`)
   const tinyText = metrics.visibleTextMetrics.filter(item => item.fontSize < 12.9)
   if (tinyText.length) throw new Error(`${label}: visible UI text below 13px: ${JSON.stringify(tinyText.slice(0, 12))}`)
   metrics.minVisibleTextFont = Math.min(...metrics.visibleTextMetrics.map(item => item.fontSize).concat([99]))
@@ -112,6 +118,21 @@ async function main() {
       const settings = await goTo(page, 'settings', '.settings-layout', item.width)
       await page.screenshot({ path: path.join(outputDir, 'settings-' + suffix + '.png') })
 
+      await page.locator('.settings-nav button').filter({ hasText: '模型与 API' }).click()
+      const providerSelect = page.locator('[data-testid="provider-select"]')
+      await providerSelect.locator('.app-select-trigger').click()
+      await providerSelect.locator('.app-select-menu').waitFor({ state: 'visible', timeout: 8000 })
+      const providerOptionCount = await providerSelect.locator('.app-select-option').count()
+      if (providerOptionCount < 15) throw new Error(`provider dropdown options are incomplete at ${suffix}: ${providerOptionCount}`)
+      await providerSelect.locator('.app-select-option').filter({ hasText: 'DeepSeek' }).click()
+      const modelDialog = page.locator('.modal-backdrop .modal-card').last()
+      await modelDialog.waitFor({ state: 'visible', timeout: 8000 })
+      const modalProviderSelect = modelDialog.locator('.app-select').first()
+      await modalProviderSelect.locator('.app-select-trigger').click()
+      await modalProviderSelect.locator('.app-select-menu').waitFor({ state: 'visible', timeout: 8000 })
+      await modalProviderSelect.locator('.app-select-option').filter({ hasText: '通义千问' }).click()
+      await modelDialog.locator('.modal-header .icon-button').click()
+
       await page.locator('.settings-nav button').filter({ hasText: '通知与提醒' }).click()
       await page.waitForSelector('.settings-section input[type="checkbox"]', { timeout: 8000 })
       const notificationSettingsVisible = await page.locator('.settings-section').innerText()
@@ -135,8 +156,9 @@ async function main() {
         throw new Error(`font-size setting did not update root typography at ${suffix}: ${fontBefore} -> ${fontAfter}`)
       }
 
-      const themeSelect = page.locator('.settings-section select').nth(1)
-      await themeSelect.selectOption('dark')
+      const themeSelect = page.locator('[data-testid="theme-select"]')
+      await themeSelect.locator('.app-select-trigger').click()
+      await themeSelect.locator('.app-select-option').filter({ hasText: '深色' }).click()
       await page.waitForFunction(() => document.body.dataset.theme === 'dark')
       await page.screenshot({ path: path.join(outputDir, `settings-dark-${suffix}.png`) })
       await page.locator('.context-panel-toggle').click()
@@ -144,7 +166,8 @@ async function main() {
       await page.screenshot({ path: path.join(outputDir, `context-dark-${suffix}.png`) })
       const darkContext = await inspectLayout(page, 'dark context panel', item.width)
       await page.locator('.context-panel-close').click()
-      await themeSelect.selectOption('light')
+      await themeSelect.locator('.app-select-trigger').click()
+      await themeSelect.locator('.app-select-option').filter({ hasText: '浅色' }).click()
       await page.waitForFunction(() => document.body.dataset.theme === 'light')
 
       report.push({
@@ -156,6 +179,7 @@ async function main() {
         fontScaleBefore: fontBefore,
         fontScaleAfter: fontAfter,
         notificationSettingsVisible: true,
+        providerDropdownOptionCount: providerOptionCount,
         themeToggle: 'passed',
         darkContext,
         appRadius: home.appRadius,

@@ -26,6 +26,13 @@ jobs:
         with:
           node-version: "22"
 
+      - name: 校验 Electron 无边框窗口配置
+        run: |
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+          node --check desktop/window-options.cjs
+          node --test desktop/window-options.test.cjs
+
       - name: 配置 Java 25
         uses: actions/setup-java@v6
         with:
@@ -238,6 +245,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: 校验 Electron 无边框窗口配置
+        run: |
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+          node --check desktop/window-options.cjs
+          node --test desktop/window-options.test.cjs
 
       - name: 配置 Java 25
         uses: actions/setup-java@v6

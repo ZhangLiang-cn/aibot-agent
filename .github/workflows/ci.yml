@@ -29,6 +29,8 @@ jobs:
         run: |
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
+          node --check desktop/window-options.cjs
+          node --test desktop/window-options.test.cjs
       - name: 构建中文桌面界面
         working-directory: web
         run: |
