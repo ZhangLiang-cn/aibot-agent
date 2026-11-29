@@ -20,7 +20,8 @@
     "files": [
       "main.cjs",
       "preload.cjs",
-      "package.json"
+      "package.json",
+      "window-options.cjs"
     ],
     "extraResources": [
       {
