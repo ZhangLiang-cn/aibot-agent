@@ -1,34 +1,86 @@
+<div align="center">
+
+<img src="web/public/aibot-logo.svg" width="92" alt="AIBOT Agent" />
+
 # AIBOT Agent
 
-AIBOT Agent 是面向个人与企业工作场景的本地智能体工作台。当前发布 **V0.6.0 预览版**，优先完善 Windows 桌面体验、模型接入、资料管理、扩展安装和可恢复的本地任务执行。
+**本地优先的 AI 工作台**
 
-## V0.6.0 预览版已纳入的能力
+把模型、知识、记忆、任务与电脑权限放进一个可管理、可追踪的桌面工作环境。
 
-- Windows x64 桌面客户端，内置 Java 25 运行环境；按显示器可用区域自适应初始窗口，支持 1024 × 768 至 1600 × 900 窗口预设、窗口位置记忆、字体家族、12–20 px 字号、界面缩放、主题、内容密度、高对比度和减少动画。关闭窗口可收纳到系统托盘，并可设置退出确认。
-- 中文桌面工作台与对话界面，首页收紧重复快捷入口并统一对话/工作模式切换；设置中心按常规启动、外观显示、辅助功能、模型、电脑权限、上下文、数据、扩展、安全和诊断分类。模型服务商配置集中在系统设置中，支持 OpenAI 兼容接口和连接测试。
-- 本地会话、模型配置、记忆、资料库与扩展数据持久化保存。
-- 专家、技能与连接器扩展管理；技能包可从开源来源下载并安装，支持本地扩展管理。
-- 资料库展示上传文件和任务生成的文本产物。
-- 工作模式可创建本地后台任务；支持单次、每小时、每天、每周调度、暂停和立即执行。
-- 任务调用已配置模型生成文本结果，并把 Markdown 产物写入资料库；异常退出的运行记录会标记为中断，用户可手动重新执行。
-- 模型 API 密钥在本地加密保存；桌面服务默认只监听本机回环地址。
-- 本地电脑控制默认关闭；用户可分别授权屏幕截图和鼠标键盘，Agent 支持截图、点击、输入、按键和滚动。默认逐次询问，可批准单次或当前任务剩余操作。
+[![Source Version](https://img.shields.io/badge/source-v0.7.2%20Preview-2563EB?style=flat-square)](https://github.com/ZhangLiang-cn/aibot-agent/tree/main)
+[![CI](https://github.com/ZhangLiang-cn/aibot-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ZhangLiang-cn/aibot-agent/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64-2563EB?style=flat-square)](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1)
+[![License](https://img.shields.io/badge/license-MIT-16A34A?style=flat-square)](LICENSE)
 
-## 当前边界
+[**下载已验收 Windows 安装包 V0.7.1**](https://github.com/ZhangLiang-cn/aibot-agent/releases/download/v0.7.1/AIBOT-Agent-Setup-0.7.1-x64.exe) · [V0.7.1 发布说明](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1) · [V0.7.2 最新源码](https://github.com/ZhangLiang-cn/aibot-agent/tree/main) · [问题反馈](https://github.com/ZhangLiang-cn/aibot-agent/issues)
 
-V0.6.0 的电脑控制仅提供当前 Windows 桌面会话中的截图、鼠标和键盘基础操作，不等同于完整的电脑使用 Agent。浏览器 DOM 自动化、Office 深度集成、邮件操作、任意脚本执行和技能沙箱尚未交付。多智能体自主组队、通用 MCP 客户端运行时、技能沙箱、音视频生成和企业级组织治理仍需后续版本实现。不要将路线图中的目标视为已交付能力。
+</div>
 
-定时任务依赖 AIBOT Agent 本机进程运行；电脑关机或应用完全退出期间不会执行。应用重新启动后会将上次遗留的 RUNNING 记录标记为中断，不会擅自重复执行可能产生副作用的任务。
+---
 
-## Windows 安装
+## 项目定位
 
-从 GitHub Releases 下载 `AIBOT-Agent-Setup-0.6.0-x64.exe`。安装包内置 Java 运行环境，无需另行安装 Java、Node.js、Maven、MySQL 或 Docker。首次启动后，在系统设置中配置模型服务商、API 地址、模型名称和密钥。
+AIBOT Agent 是面向个人与企业工作场景的本地 AI 工作台。它将模型接入、智能对话、资料管理、长期记忆、专家与技能扩展、任务调度及受控电脑操作整合在一个 Windows 桌面应用中。
 
-应用数据保存在当前 Windows 用户的应用数据目录；卸载默认不删除用户数据。升级前仍建议备份整个 AIBOT Agent 数据目录。
+系统采用本地优先架构：桌面端承载交互界面，本地 Java 服务负责业务 API 与任务执行，用户自行配置云端或本地模型。模型密钥加密保存在本机，桌面服务默认仅监听本机回环地址。
 
-## 本地开发
+## 核心能力
 
-环境要求：JDK 25、Maven 3.9+、Node.js 22。
+| 模块 | 能力 |
+| --- | --- |
+| 模型中心 | 集中管理模型服务商、API 地址、模型名称与密钥；支持 OpenAI 兼容接口和连接测试 |
+| 智能对话 | 流式对话、会话持久化与工作模式切换 |
+| 资料库与记忆 | 管理用户上传资料、任务生成的文本产物及可复用记忆 |
+| 专家、技能与连接器 | 统一管理扩展；支持技能包下载、安装与本地扩展管理 |
+| 任务中心 | 创建本地后台任务，查看执行记录；支持单次、每小时、每天和每周调度 |
+| 电脑控制 | 默认关闭；按权限授权截图、鼠标和键盘操作，默认逐次确认 |
+| 桌面设置 | 中文界面、窗口尺寸与位置、字体、字号、缩放、主题、内容密度和辅助功能设置 |
+
+## 运行架构
+
+```text
+Windows 桌面客户端（Electron）
+          │
+          ├── Vue 3 中文工作台
+          │
+          └── 本地 API 服务（Spring Boot / Java 25）
+                    │
+                    ├── 模型接入与流式对话
+                    ├── 会话、资料库与记忆
+                    ├── 专家、技能与连接器
+                    ├── 任务调度与执行记录
+                    └── 受控电脑操作
+                              │
+                    云端模型 / 本地模型
+```
+
+## 安装与首次使用
+
+1. 下载 [AIBOT Agent V0.7.1 Windows x64 安装包](https://github.com/ZhangLiang-cn/aibot-agent/releases/download/v0.7.1/AIBOT-Agent-Setup-0.7.1-x64.exe)。
+2. 运行安装程序，按向导选择安装目录。
+3. 首次启动后，进入系统设置中的模型配置，填写服务商、API 地址、模型名称和 API Key。
+4. 使用模型连接测试确认配置有效，再开始对话或创建任务。
+
+安装包内置 Java 25 运行环境，普通使用不需要另行安装 JDK、Node.js、Maven、MySQL 或 Docker。应用数据保存在当前 Windows 用户的数据目录；卸载默认保留用户数据。升级前建议备份 AIBOT Agent 数据目录。
+
+## 电脑控制与安全边界
+
+- 电脑控制默认关闭，必须由用户主动开启。
+- 截图、鼠标和键盘权限分别授权；默认逐次询问，可按单次或当前任务剩余操作授权。
+- 模型 API Key 在本地加密保存；桌面服务默认绑定本机回环地址。
+- 定时任务依赖 AIBOT Agent 本机进程运行；应用完全退出或电脑关机期间不会执行。
+- 应用重启时会把遗留的运行中任务标记为中断，不会擅自重复执行可能产生副作用的任务。
+
+## 当前版本边界
+
+V0.7.2 当前为源码预览版本，不应将路线图目标视为已交付能力。该版本重点补充模型错误中文映射、模型健康状态、连接测试与模型发现、桌面无边框窗口及自定义控件。当前电脑控制仅覆盖当前 Windows 桌面会话中的截图、鼠标和键盘基础操作；浏览器 DOM 自动化、Office 深度集成、邮件操作、任意脚本执行、技能沙箱、多智能体自主组队和企业级组织治理仍需后续研发与验收。
+
+V0.7.1 已完成 CI、Windows 全新安装、覆盖升级、用户数据保留、电脑控制权限默认关闭及 UI 视口/DPI 回归。V0.7.2 的自动化验收目前受 GitHub Actions Runner 未分配影响，尚未发布新的 Windows 安装包；在完整 CI 和 Windows 安装/升级验收通过前，请继续使用 V0.7.1 已验收安装包。
+
+## 从源码运行
+
+**环境要求：** JDK 25、Maven 3.9+、Node.js 22。
 
 ```bash
 cd web
@@ -39,14 +91,41 @@ mvn --batch-mode clean verify
 mvn -pl aibot-agent-server -am spring-boot:run
 ```
 
-桌面端开发和打包说明见 [desktop/README.md](desktop/README.md)。
+桌面端开发、打包与安装验收说明见 [desktop/README.md](desktop/README.md)。项目模块说明见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题请阅读 [SECURITY.md](SECURITY.md)。
 
-## 技术结构
+## 项目结构
 
-- `aibot-agent-kernel`：任务契约、领域标识和状态定义。
-- `aibot-agent-spring-ai`：模型与 AI 集成边界。
-- `aibot-agent-server`：本地 API、模型配置、扩展、记忆、资料库和任务调度。
-- `web`：Vue 3 中文桌面工作台。
-- `desktop`：Electron Windows 启动器、系统托盘和 NSIS 安装程序。
+| 路径 | 职责 |
+| --- | --- |
+| `aibot-agent-kernel` | 任务契约、领域标识和状态定义 |
+| `aibot-agent-spring-ai` | 模型与 AI 集成边界 |
+| `aibot-agent-server` | 本地 API、模型配置、扩展、记忆、资料库和任务调度 |
+| `web` | Vue 3 中文桌面工作台 |
+| `desktop` | Electron 启动器、系统托盘与 Windows 安装程序 |
+| `docs` | 设计、验证和维护文档 |
 
-产品版本与 Maven 内部模块版本独立管理；运行状态接口返回桌面产品版本。
+## AIBOT 项目生态
+
+- [ACX 自适应认知增强平台](https://github.com/ZhangLiang-cn/acx-platform)
+- [ACX Skill 通用认知增强插件](https://github.com/ZhangLiang-cn/ACX-Skill)
+- [AIBOT 文档中心](https://github.com/ZhangLiang-cn/AIBOT-Document-Center)
+- [公文助手专业版](https://github.com/ZhangLiang-cn/AIBOT-Gongwen-Pro)
+- [论文助手专业版](https://github.com/ZhangLiang-cn/AIBOT-Thesis-Pro)
+- [全球股票研究](https://github.com/ZhangLiang-cn/AIBOT-Global-Stock-Research)
+- [天机阁 · 紫微斗数](https://github.com/ZhangLiang-cn/AIBOT-Ziwei-Doushu)
+- [天机阁 · 四柱八字](https://github.com/ZhangLiang-cn/AIBOT-Bazi)
+- [岗位自动投递助手](https://github.com/ZhangLiang-cn/job-apply-assistant)
+
+## 联系作者
+
+**张亮｜AIBOT 研发与探索**
+
+- 邮箱：[578069230zl@gmail.com](mailto:578069230zl@gmail.com)
+- 官网：[www.aibotcn.com](https://www.aibotcn.com)
+- GitHub：[ZhangLiang-cn](https://github.com/ZhangLiang-cn)
+
+问题反馈请优先提交 [GitHub Issues](https://github.com/ZhangLiang-cn/aibot-agent/issues)。提交日志或截图前，请先删除 API Key、个人信息和业务敏感数据。
+
+## 许可证
+
+本仓库原创代码采用 [MIT License](LICENSE)。第三方依赖、字体、图标及其他组件仍按各自许可证和版权声明使用；本仓库许可证不改变第三方授权条件。
