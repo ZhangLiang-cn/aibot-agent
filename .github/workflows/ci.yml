@@ -9,58 +9,58 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: 前端构建与 Java 自动化测试
+  electron:
+    name: Electron 主进程与窗口测试
     runs-on: ubuntu-latest
     steps:
-      - name: 拉取代码
-        uses: actions/checkout@v4
-      - name: 初始化诊断目录
-        run: mkdir -p ci-logs
-      - name: 配置 Node.js 22
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: 校验 Electron 主进程语法
+      - name: Electron 语法与无边框窗口单测
         run: |
-          set -o pipefail
-          { node --check desktop/main.cjs; node --check desktop/preload.cjs; node --check desktop/window-options.cjs; node --test desktop/window-options.test.cjs; } 2>&1 | tee ci-logs/electron-syntax.log
-      - name: 构建中文桌面界面
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+          node --check desktop/window-options.cjs
+          node --test desktop/window-options.test.cjs
+
+  frontend:
+    name: Vue 桌面界面构建
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 安装依赖并构建
         working-directory: web
         run: |
-          set -o pipefail
-          npm install --no-audit --no-fund 2>&1 | tee ../ci-logs/frontend.log
-          npm run build 2>&1 | tee -a ../ci-logs/frontend.log
-      - name: 配置 Java 25
-        uses: actions/setup-java@v4
+          npm install --no-audit --no-fund
+          npm run build
+
+  compose:
+    name: Docker Compose 配置校验
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 校验 Compose 配置
+        run: docker compose --env-file .env.example config --quiet
+
+  backend:
+    name: Java 25 编译与自动化测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
           cache: maven
-      - name: 校验 Docker Compose 文件
-        run: |
-          set -o pipefail
-          docker compose --env-file .env.example config --quiet 2>&1 | tee ci-logs/compose.log
       - name: 编译并运行自动化测试
-        run: |
-          set -o pipefail
-          mvn --batch-mode --no-transfer-progress clean verify 2>&1 | tee ci-logs/maven.log
-      - name: 上传失败诊断报告
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: aibot-agent-ci-diagnostics
-          path: |
-            ci-logs/**
-            **/target/surefire-reports/**
-            **/target/failsafe-reports/**
-          retention-days: 1
-          if-no-files-found: warn
+        run: mvn --batch-mode --no-transfer-progress clean verify
