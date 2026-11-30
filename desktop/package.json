@@ -1,6 +1,6 @@
 {
   "name": "aibot-agent-desktop",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "description": "AIBOT Agent Windows desktop launcher",
   "main": "main.cjs",
@@ -20,7 +20,8 @@
     "files": [
       "main.cjs",
       "preload.cjs",
-      "package.json"
+      "package.json",
+      "window-options.cjs"
     ],
     "extraResources": [
       {

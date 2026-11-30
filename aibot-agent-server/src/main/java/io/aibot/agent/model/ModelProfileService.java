@@ -21,8 +21,9 @@ public class ModelProfileService {
     }
 
     public List<ModelProfileView> list() {
-        return jdbc.query("SELECT * FROM model_profiles ORDER BY updated_at DESC",
-                (rs, row) -> view(map(rs)));
+        List<ModelProfile> profiles = jdbc.query("SELECT * FROM model_profiles ORDER BY updated_at DESC",
+                (rs, row) -> map(rs));
+        return profiles.stream().map(this::view).toList();
     }
 
     public ModelProfile get(String id) {
@@ -69,6 +70,8 @@ public class ModelProfileService {
                 """,
                 id, name, provider, baseUrl, model, cipher.encrypt(apiKey), temperature, maxTokens,
                 request.enabled() == null || request.enabled() ? 1 : 0);
+        if (existing == null || !existing.baseUrl().equals(baseUrl) || !existing.model().equals(model)
+                || !existing.apiKey().equals(apiKey)) recordHealth(id, "UNKNOWN", "");
         return view(get(id));
     }
 
@@ -85,9 +88,21 @@ public class ModelProfileService {
                 rs.getString("created_at"), rs.getString("updated_at"));
     }
 
+    public void recordHealth(String id, String status, String error) {
+        saveHealthValue(id, "status", status == null ? "UNKNOWN" : status);
+        saveHealthValue(id, "error", error == null ? "" : error.substring(0, Math.min(300, error.length())));
+        saveHealthValue(id, "checkedAt", java.time.Instant.now().toString());
+    }
+    private void saveHealthValue(String id, String field, String value) {
+        jdbc.update("INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", "model_health:" + id + ":" + field, value);
+    }
+    private String healthValue(String id, String field, String fallback) {
+        return jdbc.query("SELECT value FROM app_settings WHERE key=?", (rs, row) -> rs.getString(1), "model_health:" + id + ":" + field).stream().findFirst().orElse(fallback);
+    }
     private ModelProfileView view(ModelProfile p) {
         return new ModelProfileView(p.id(), p.name(), p.provider(), p.baseUrl(), p.model(),
-                !p.apiKey().isBlank(), p.temperature(), p.maxTokens(), p.enabled(), p.createdAt(), p.updatedAt());
+                !p.apiKey().isBlank(), p.temperature(), p.maxTokens(), p.enabled(), p.createdAt(), p.updatedAt(),
+                healthValue(p.id(), "status", "UNKNOWN"), healthValue(p.id(), "error", ""), healthValue(p.id(), "checkedAt", ""));
     }
 
     private String required(String value, String message) {

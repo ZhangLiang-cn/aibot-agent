@@ -15,32 +15,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: 前端构建与 Java 自动化测试
+  electron:
+    name: Electron 主进程与窗口测试
     runs-on: ubuntu-latest
     steps:
-      - name: 拉取代码
-        uses: actions/checkout@v4
-      - name: 配置 Node.js 22
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: 校验 Electron 主进程语法
+      - name: Electron 语法与无边框窗口单测
         run: |
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
-      - name: 构建中文桌面界面
+          node --check desktop/window-options.cjs
+          node --test desktop/window-options.test.cjs
+
+  frontend:
+    name: Vue 桌面界面构建
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 安装依赖并构建
         working-directory: web
         run: |
           npm install --no-audit --no-fund
           npm run build
-      - name: 配置 Java 25
-        uses: actions/setup-java@v4
+
+  compose:
+    name: Docker Compose 配置校验
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 校验 Compose 配置
+        run: docker compose --env-file .env.example config --quiet
+
+  backend:
+    name: Java 25 编译与自动化测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
           cache: maven
-      - name: 校验 Docker Compose 文件
-        run: docker compose --env-file .env.example config --quiet
       - name: 编译并运行自动化测试
         run: mvn --batch-mode --no-transfer-progress clean verify

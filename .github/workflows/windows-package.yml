@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   package:
+    needs: fresh-install
     name: 构建 Windows x64 安装程序
     runs-on: windows-latest
     steps:
@@ -24,6 +25,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: 校验 Electron 无边框窗口配置
+        run: |
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+          node --check desktop/window-options.cjs
+          node --test desktop/window-options.test.cjs
 
       - name: 配置 Java 25
         uses: actions/setup-java@v6
@@ -64,16 +72,18 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run dist:win
 
-      - name: 安装 V0.7.0 并验证 V0.7.1 覆盖升级、数据保留与电脑权限默认关闭
+      - name: 安装 V0.7.1 并验证 V0.7.2 覆盖升级、数据保留与电脑权限默认关闭
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $desktopPackage = Get-Content desktop/package.json -Raw | ConvertFrom-Json
           $version = $desktopPackage.version
-          $previousVersion = "0.7.0"
+          $previousVersion = "0.7.1"
           $installDir = Join-Path $env:RUNNER_TEMP "AIBOTAgentUpgrade"
           $previousDir = Join-Path $env:RUNNER_TEMP "AIBOTPrevious"
+          $realAppData = $env:APPDATA
+          $realLocalAppData = $env:LOCALAPPDATA
           $env:APPDATA = Join-Path $env:RUNNER_TEMP "AIBOTAppData"
           $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "AIBOTLocalAppData"
           New-Item -ItemType Directory -Force -Path $previousDir,$env:APPDATA,$env:LOCALAPPDATA | Out-Null
@@ -96,7 +106,17 @@ jobs:
           $oldInstaller = Join-Path $previousDir "AIBOT-Agent-Setup-$previousVersion-x64.exe"
           function Install-Aibot([string]$installerPath, [string]$target) {
             # NSIS requires /D to be last and unquoted; use a single argument string.
-            $process = Start-Process -FilePath $installerPath -Wait -PassThru -ArgumentList "/S /currentuser /D=$target"
+            # Preserve the real Windows profile for NSIS shell-folder resolution.
+            $savedAppData = $env:APPDATA
+            $savedLocalAppData = $env:LOCALAPPDATA
+            try {
+              $env:APPDATA = $realAppData
+              $env:LOCALAPPDATA = $realLocalAppData
+              $process = Start-Process -FilePath $installerPath -Wait -PassThru -ArgumentList "/S /currentuser /D=$target"
+            } finally {
+              $env:APPDATA = $savedAppData
+              $env:LOCALAPPDATA = $savedLocalAppData
+            }
             if ($process.ExitCode -ne 0) {
               Write-Host "安装失败：$installerPath；目标：$target；退出码：$($process.ExitCode)"
               Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-5); Id=1000,1001} -ErrorAction SilentlyContinue | Select-Object -First 8 TimeCreated,Id,Message | Format-List | Out-Host
@@ -115,8 +135,9 @@ jobs:
           # 随后安装新版并启动新版，验证覆盖升级保留原数据且新版服务可用。
           $dataDir = Join-Path (Join-Path $env:APPDATA "AIBOT Agent") "data"
           New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-          $sentinel = Join-Path $dataDir "v070-upgrade-preservation-test.txt"
-          Set-Content -Path $sentinel -Value "AIBOT V0.7.0 user data must survive V0.7.1 upgrade" -Encoding UTF8
+          $sentinel = Join-Path $dataDir "v071-upgrade-preservation-test.txt"
+          $sentinelValue = "AIBOT V$previousVersion user data must survive V$version upgrade"
+          Set-Content -Path $sentinel -Value $sentinelValue -Encoding UTF8
           Get-Process -Name "AIBOT Agent" -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep -Seconds 2
 
@@ -160,7 +181,7 @@ jobs:
 
           # 再次确认哨兵文件仍在，避免启动过程或数据初始化覆盖原数据。
           if (-not (Test-Path $sentinel)) { throw "新版首次启动后用户数据未保留" }
-          if ((Get-Content $sentinel -Raw).Trim() -ne "AIBOT V0.7.0 user data must survive V0.7.1 upgrade") { throw "升级后用户数据内容发生变化" }
+          if ((Get-Content $sentinel -Raw).Trim() -cne $sentinelValue) { throw "升级后用户数据内容发生变化" }
           Get-Process -Name "AIBOT Agent" -ErrorAction SilentlyContinue | Stop-Process -Force
 
       - name: 记录安装包验收结果与校验值
@@ -192,6 +213,7 @@ jobs:
           ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
 
       - name: 发布 Windows 预览安装包（使用 Release 资产，不占用 Actions 产物配额）
+        if: ${{ false }} # Hold release until real application data migration is verified.
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.release_meta.outputs.version }}
@@ -223,6 +245,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: 校验 Electron 无边框窗口配置
+        run: |
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+          node --check desktop/window-options.cjs
+          node --test desktop/window-options.test.cjs
 
       - name: 配置 Java 25
         uses: actions/setup-java@v6
@@ -269,12 +298,20 @@ jobs:
           $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
           $installer = (Resolve-Path "desktop/dist/AIBOT-Agent-Setup-$version-x64.exe").Path
           $target = Join-Path $env:RUNNER_TEMP "AIBOTFresh"
-          $env:APPDATA = Join-Path $env:RUNNER_TEMP "AIBOTFreshAppData"
-          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "AIBOTFreshLocalAppData"
-          New-Item -ItemType Directory -Force -Path $env:APPDATA,$env:LOCALAPPDATA | Out-Null
+          $realAppData = $env:APPDATA
+          $realLocalAppData = $env:LOCALAPPDATA
+          $freshAppData = Join-Path $env:RUNNER_TEMP "AIBOTFreshAppData"
+          $freshLocalAppData = Join-Path $env:RUNNER_TEMP "AIBOTFreshLocalAppData"
+          New-Item -ItemType Directory -Force -Path $freshAppData,$freshLocalAppData | Out-Null
           try {
+            # Keep Windows shell folders intact for NSIS, as in the upgrade test.
             $process = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList "/S /currentuser /D=$target"
-            if ($process.ExitCode -ne 0) { throw "新版全新安装失败：$($process.ExitCode)" }
+            if ($process.ExitCode -ne 0) {
+              Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-5); Id=1000,1001} -ErrorAction SilentlyContinue | Select-Object -First 8 TimeCreated,Id,Message | Format-List | Out-Host
+              throw "新版全新安装失败：$($process.ExitCode)"
+            }
+            $env:APPDATA = $freshAppData
+            $env:LOCALAPPDATA = $freshLocalAppData
             $exe = Join-Path $target "AIBOT Agent.exe"
             if (-not (Test-Path $exe)) { throw "新版全新安装未生成主程序" }
             Start-Process -FilePath $exe | Out-Null
@@ -293,5 +330,7 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "新版全新安装、启动及默认权限通过；覆盖升级仍需独立验收。"
           } finally {
             Get-Process -Name "AIBOT Agent" -ErrorAction SilentlyContinue | Stop-Process -Force
+            $env:APPDATA = $realAppData
+            $env:LOCALAPPDATA = $realLocalAppData
           }
 

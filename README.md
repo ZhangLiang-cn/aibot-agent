@@ -8,12 +8,12 @@
 
 把模型、知识、记忆、任务与电脑权限放进一个可管理、可追踪的桌面工作环境。
 
-[![Version](https://img.shields.io/badge/version-v0.7.1%20Preview-2563EB?style=flat-square)](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1)
+[![Source Version](https://img.shields.io/badge/source-v0.7.2%20Preview-2563EB?style=flat-square)](https://github.com/ZhangLiang-cn/aibot-agent/tree/main)
 [![CI](https://github.com/ZhangLiang-cn/aibot-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ZhangLiang-cn/aibot-agent/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-2563EB?style=flat-square)](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1)
 [![License](https://img.shields.io/badge/license-MIT-16A34A?style=flat-square)](LICENSE)
 
-[**下载 Windows 安装包**](https://github.com/ZhangLiang-cn/aibot-agent/releases/download/v0.7.1/AIBOT-Agent-Setup-0.7.1-x64.exe) · [版本说明](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1) · [问题反馈](https://github.com/ZhangLiang-cn/aibot-agent/issues)
+[**下载已验收 Windows 安装包 V0.7.1**](https://github.com/ZhangLiang-cn/aibot-agent/releases/download/v0.7.1/AIBOT-Agent-Setup-0.7.1-x64.exe) · [V0.7.1 发布说明](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1) · [V0.7.2 最新源码](https://github.com/ZhangLiang-cn/aibot-agent/tree/main) · [问题反馈](https://github.com/ZhangLiang-cn/aibot-agent/issues)
 
 </div>
 
@@ -74,9 +74,9 @@ Windows 桌面客户端（Electron）
 
 ## 当前版本边界
 
-V0.7.1 是 Windows x64 预览版，不应将路线图目标视为已交付能力。当前电脑控制仅覆盖当前 Windows 桌面会话中的截图、鼠标和键盘基础操作；浏览器 DOM 自动化、Office 深度集成、邮件操作、任意脚本执行、技能沙箱、多智能体自主组队和企业级组织治理仍需后续研发与验收。
+V0.7.2 当前为源码预览版本，不应将路线图目标视为已交付能力。该版本重点补充模型错误中文映射、模型健康状态、连接测试与模型发现、桌面无边框窗口及自定义控件。当前电脑控制仅覆盖当前 Windows 桌面会话中的截图、鼠标和键盘基础操作；浏览器 DOM 自动化、Office 深度集成、邮件操作、任意脚本执行、技能沙箱、多智能体自主组队和企业级组织治理仍需后续研发与验收。
 
-本版本已完成 CI、Windows 全新安装、覆盖升级、用户数据保留、电脑控制权限默认关闭及 UI 视口/DPI 回归。具体版本边界以代码和发布说明为准。
+V0.7.1 已完成 CI、Windows 全新安装、覆盖升级、用户数据保留、电脑控制权限默认关闭及 UI 视口/DPI 回归。V0.7.2 的自动化验收目前受 GitHub Actions Runner 未分配影响，尚未发布新的 Windows 安装包；在完整 CI 和 Windows 安装/升级验收通过前，请继续使用 V0.7.1 已验收安装包。
 
 ## 从源码运行
 
@@ -120,7 +120,7 @@ mvn -pl aibot-agent-server -am spring-boot:run
 
 **张亮｜AIBOT 研发与探索**
 
-- 邮箱：[lightzhangpro@gmail.com](mailto:lightzhangpro@gmail.com)
+- 邮箱：[578069230zl@gmail.com](mailto:578069230zl@gmail.com)
 - 官网：[www.aibotcn.com](https://www.aibotcn.com)
 - GitHub：[ZhangLiang-cn](https://github.com/ZhangLiang-cn)
 

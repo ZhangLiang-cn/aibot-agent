@@ -34,16 +34,21 @@ public class ModelConnectionTester {
                     .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)))
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IllegalStateException("模型服务返回 HTTP " + response.statusCode() + "：" + response.body());
-            }
+            if (response.statusCode() < 200 || response.statusCode() >= 300) throw new ModelApiException(response.statusCode(), response.body());
             JsonNode root = mapper.readTree(response.body());
             String reply = root.path("choices").path(0).path("message").path("content").asString("");
+            validateReply(reply);
             return Map.of("success", true, "message", "模型连接成功", "reply", reply);
+        } catch (ModelApiException exception) {
+            throw exception;
         } catch (Exception exception) {
-            String message = exception.getMessage() == null ? "未知错误" : exception.getMessage();
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "模型连接失败：" + (message.length() > 500 ? message.substring(0, 500) : message), exception);
+            throw new ModelApiException("Model connection failed", exception);
+        }
+    }
+
+    static void validateReply(String reply) {
+        if (reply == null || reply.isBlank()) {
+            throw new ModelApiException(502, "Empty or incompatible chat completion");
         }
     }
 

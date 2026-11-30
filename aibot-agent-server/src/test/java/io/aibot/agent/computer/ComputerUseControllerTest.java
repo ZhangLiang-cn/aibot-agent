@@ -39,8 +39,13 @@ class ComputerUseControllerTest {
         try {
             computer.updatePermission(new ComputerUseService.PermissionRequest(true, true, true, "ask"));
             assertTrue((Boolean) computer.status().get("enabled"));
-            assertTrue((Boolean) computer.status().get("screenCaptureEnabled"));
-            assertTrue((Boolean) computer.status().get("inputControlEnabled"));
+            if ((Boolean) computer.status().get("available")) {
+                assertTrue((Boolean) computer.status().get("screenCaptureEnabled"));
+                assertTrue((Boolean) computer.status().get("inputControlEnabled"));
+            } else {
+                assertFalse((Boolean) computer.status().get("screenCaptureEnabled"));
+                assertFalse((Boolean) computer.status().get("inputControlEnabled"));
+            }
         } finally {
             computer.updatePermission(new ComputerUseService.PermissionRequest(false, false, false, "ask"));
         }

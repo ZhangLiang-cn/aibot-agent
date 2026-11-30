@@ -59,9 +59,10 @@ public class ComputerUseService {
         if (request == null) throw bad("电脑权限设置不能为空");
         if (!List.of("ask", "automatic").contains(request.approvalMode()))
             throw bad("操作授权模式不合法");
+        boolean desktopAvailable = !GraphicsEnvironment.isHeadless();
         save("computer_control_enabled", Boolean.toString(request.enabled()));
-        save("computer_screen_capture_enabled", Boolean.toString(request.screenCaptureEnabled()));
-        save("computer_input_control_enabled", Boolean.toString(request.inputControlEnabled()));
+        save("computer_screen_capture_enabled", Boolean.toString(request.enabled() && desktopAvailable && request.screenCaptureEnabled()));
+        save("computer_input_control_enabled", Boolean.toString(request.enabled() && desktopAvailable && request.inputControlEnabled()));
         save("computer_approval_mode", request.approvalMode());
         // Any permission change invalidates outstanding and task-wide approvals.
         taskApprovedConversations.clear();

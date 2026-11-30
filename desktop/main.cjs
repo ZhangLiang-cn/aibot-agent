@@ -1,5 +1,6 @@
 const { app, BrowserWindow, dialog, Menu, Tray, nativeImage, shell, screen, ipcMain, Notification } = require('electron')
 const { spawn } = require('node:child_process')
+const { createWindowOptions } = require('./window-options.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -143,6 +144,10 @@ ipcMain.handle('aibot:desktop:show-notification', (_event, payload) => {
   return true
 })
 ipcMain.handle('aibot:desktop:set-window-preset', (_event, preset) => setWindowPreset(preset))
+ipcMain.handle('aibot:desktop:window:get-state', () => ({ isMaximized: !!mainWindow?.isMaximized() }))
+ipcMain.handle('aibot:desktop:window:minimize', () => { if (!mainWindow || mainWindow.isDestroyed()) return false; mainWindow.minimize(); return true })
+ipcMain.handle('aibot:desktop:window:toggle-maximize', () => { if (!mainWindow || mainWindow.isDestroyed()) return { isMaximized: false }; if (mainWindow.isMaximized()) mainWindow.unmaximize(); else mainWindow.maximize(); return { isMaximized: mainWindow.isMaximized() } })
+ipcMain.handle('aibot:desktop:window:close', () => { if (!mainWindow || mainWindow.isDestroyed()) return false; mainWindow.close(); return true })
 ipcMain.handle('aibot:desktop:open-data-folder', () => shell.openPath(path.join(app.getPath('userData'), 'data')))
 ipcMain.handle('aibot:desktop:open-logs-folder', () => shell.openPath(path.join(app.getPath('userData'), 'logs')))
 ipcMain.handle('aibot:desktop:get-paths', () => ({
@@ -248,6 +253,12 @@ async function waitForBackend() {
   throw new Error(`等待本地服务启动超时。 ${lastError?.message || ''} 请查看 logs/backend.log。`)
 }
 
+function sendWindowState() {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  const contents = mainWindow.webContents
+  if (!contents.isDestroyed()) contents.send('aibot:desktop:window-state', { isMaximized: mainWindow.isMaximized() })
+}
+
 function showWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createWindow()
@@ -321,27 +332,23 @@ function createTray() {
 
 function createWindow() {
   const bounds = initialWindowBounds()
-  mainWindow = new BrowserWindow({
-    ...bounds,
+  mainWindow = new BrowserWindow(createWindowOptions({
+    bounds,
     minWidth: Math.min(760, screen.getPrimaryDisplay().workArea.width),
     minHeight: Math.min(520, screen.getPrimaryDisplay().workArea.height),
-    show: false,
-    title: 'AIBOT Agent',
-    icon: appIconPath(),
-    backgroundColor: '#e9eef5',
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
-    }
-  })
+    iconPath: appIconPath(),
+    preloadPath: path.join(__dirname, 'preload.cjs')
+  }))
 
   mainWindow.once('ready-to-show', () => {
     if (readDesktopSettings().windowPreset === 'maximized') mainWindow.maximize()
     mainWindow.show()
+    sendWindowState()
   })
+  mainWindow.on('maximize', sendWindowState)
+  mainWindow.on('unmaximize', sendWindowState)
+  mainWindow.on('restore', sendWindowState)
+  mainWindow.webContents.on('did-finish-load', sendWindowState)
   mainWindow.on('resize', () => { clearTimeout(windowSaveTimer); windowSaveTimer = setTimeout(saveWindowBounds, 350) })
   mainWindow.on('move', () => { clearTimeout(windowSaveTimer); windowSaveTimer = setTimeout(saveWindowBounds, 350) })
   mainWindow.on('close', event => {
