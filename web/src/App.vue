@@ -28,7 +28,7 @@ async function taskAction(path){try{await api('/api/v1/tasks/'+path,{method:'POS
 const featuredSkills=ref([]),installingSkill=ref('')
 async function loadFeatured(){try{featuredSkills.value=await api('/api/v1/marketplace/skills/featured')}catch(e){marketError.value=e.message}}
 async function installFeatured(item){if(installingSkill.value)return;installingSkill.value=item.id;marketError.value='';try{const r=await api('/api/v1/marketplace/skills/install',{method:'POST',body:JSON.stringify({id:item.id})});await refreshExtensions();notify('完整包已保存：'+r.name+'（'+r.files+' 个文件）');marketScope.value='installed'}catch(e){marketError.value=e.message;notify(e.message)}finally{installingSkill.value=''}}
-const navigation=[{id:'home',label:'新对话',icon:MessageSquare},{id:'chat',label:'对话记录',icon:Layers},{id:'tools',label:'专家 · 技能 · 连接器',icon:Puzzle},{id:'tasks',label:'任务执行 / 定时任务',icon:CalendarClock},{id:'library',label:'资料库',icon:BookOpen},{id:'memory',label:'长期记忆',icon:Brain}]
+const navigation=[{id:'home',label:'新对话',icon:MessageSquare},{id:'chat',label:'对话',icon:MessageSquare},{id:'tools',label:'专家 · 技能 · 连接器',icon:Puzzle},{id:'tasks',label:'任务执行 / 定时任务',icon:CalendarClock},{id:'library',label:'资料库',icon:BookOpen},{id:'memory',label:'长期记忆',icon:Brain}]
 const pageTitle=computed(()=>navigation.find(x=>x.id===activePage.value)?.label||'工作台')
 const selectedAgent=computed(()=>agents.value.find(x=>x.id===selectedAgentId.value)||null)
 const selectedModel=computed(()=>models.value.find(x=>x.id===chosenModelId.value&&x.enabled)||models.value.find(x=>x.id===selectedAgent.value?.modelProfileId&&x.enabled)||models.value.find(x=>x.enabled)||null)
@@ -38,20 +38,22 @@ const recentFiles=computed(()=>libraryItems.value.slice(0,6))
 const filteredLibrary=computed(()=>libraryItems.value.filter(x=>(!librarySearch.value||x.name.toLowerCase().includes(librarySearch.value.toLowerCase()))&&(libraryFilter.value==='all'||libraryFilter.value===x.origin||libraryFilter.value===x.fileType)))
 const memories=ref([]),memorySearch=ref(''),memoryModal=ref(false),editingMemoryId=ref(null),memoryDraft=reactive({title:'',content:'',category:'个人偏好'})
 const filteredMemories=computed(()=>memories.value.filter(x=>(x.title+x.content+x.category).toLowerCase().includes(memorySearch.value.toLowerCase())))
-const contextSettings=reactive({contextMessages:100,maxContextChars:80000}),settingsTab=ref('models')
-const desktopSettings=reactive({fontSize:15,uiScale:100,density:'comfortable',theme:'system',windowPreset:'auto',rememberWindowSize:true,closeToTray:true,startOnLogin:false,workspacePath:''})
+const contextSettings=reactive({contextMessages:100,maxContextChars:80000}),settingsTab=ref('general')
+const desktopSettings=reactive({fontSize:15,uiScale:100,density:'comfortable',theme:'system',fontFamily:'system',highContrast:false,reduceMotion:false,windowPreset:'auto',rememberWindowSize:true,closeToTray:true,startOnLogin:false,confirmBeforeQuit:true,defaultPage:'home',workspacePath:''})
 const desktopPaths=ref({})
 const computerSettings=reactive({enabled:false,screenCaptureEnabled:false,inputControlEnabled:false,approvalMode:'ask',available:false,screenWidth:0,screenHeight:0,platform:''})
 const computerModal=ref(false),computerApproval=ref(null),computerPermissionSaving=ref(false)
 const settingsSections=[
+ {id:'general',label:'常规与启动',desc:'启动方式、默认页面与窗口行为',icon:Settings2},
+ {id:'appearance',label:'外观与显示',desc:'字体、界面比例、主题与密度',icon:Monitor},
+ {id:'accessibility',label:'辅助功能',desc:'高对比度、动态效果与快捷键',icon:Eye},
  {id:'models',label:'模型与 API',desc:'服务商、密钥与模型参数',icon:Cpu},
- {id:'appearance',label:'外观与窗口',desc:'字体、缩放、主题与窗口',icon:Monitor},
- {id:'computer',label:'本地电脑权限',desc:'屏幕、鼠标、键盘授权',icon:ShieldCheck},
+ {id:'computer',label:'电脑控制权限',desc:'屏幕、鼠标、键盘授权',icon:ShieldCheck},
  {id:'context',label:'上下文与记忆',desc:'上下文预算与长期记忆',icon:Database},
  {id:'workspace',label:'数据与文件',desc:'本地数据、日志与存储位置',icon:FolderOpen},
  {id:'extensions',label:'扩展与连接器',desc:'技能、专家与 MCP 工具',icon:Puzzle},
  {id:'security',label:'安全与隐私',desc:'密钥、权限与本地服务',icon:ShieldCheck},
- {id:'about',label:'关于与更新',desc:'版本、运行环境与帮助',icon:Settings2}
+ {id:'about',label:'关于与诊断',desc:'版本、运行环境与日志',icon:Settings2}
 ]
 
 const modelModal=ref(false),editingModelId=ref(null),testingModelId=ref(null),modelOptions=ref([]),modelDiscovering=ref(false),providerSearch=ref(''),showAdvanced=ref(false)
@@ -114,22 +116,32 @@ function applyAppearance(){
  document.documentElement.style.fontSize=desktopSettings.fontSize+'px'
  document.body.style.fontSize=desktopSettings.fontSize+'px'
  document.body.style.zoom=(desktopSettings.uiScale/100).toString()
+ const fontStacks={
+  system:'"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",Arial,sans-serif',
+  microsoft:'"Microsoft YaHei UI","Microsoft YaHei",Arial,sans-serif',
+  segoe:'"Segoe UI","Microsoft YaHei UI",Arial,sans-serif'
+ }
+ document.documentElement.style.setProperty('--font-family',fontStacks[desktopSettings.fontFamily]||fontStacks.system)
  const prefersDark=window.matchMedia?.('(prefers-color-scheme: dark)').matches
  document.body.dataset.theme=desktopSettings.theme==='system'?(prefersDark?'dark':'light'):desktopSettings.theme
  document.body.dataset.density=desktopSettings.density
+ document.body.dataset.highContrast=desktopSettings.highContrast?'true':'false'
+ document.body.dataset.reduceMotion=desktopSettings.reduceMotion?'true':'false'
 }
 async function loadDesktopSettings(){
  try{
   if(window.aibotDesktop?.getSettings)Object.assign(desktopSettings,await window.aibotDesktop.getSettings())
   if(window.aibotDesktop?.getPaths)desktopPaths.value=await window.aibotDesktop.getPaths()
   applyAppearance()
+  const validPages=['home','chat','tools','tasks','library','memory']
+  if(validPages.includes(desktopSettings.defaultPage)&&desktopSettings.defaultPage!=='home')go(desktopSettings.defaultPage)
  }catch(e){console.warn('读取桌面设置失败',e)}
 }
-async function saveDesktopSettings(){
+async function saveDesktopSettings(applyWindow=false){
  try{
   if(!window.aibotDesktop){notify('桌面设置接口不可用');return}
   await window.aibotDesktop.saveSettings({...desktopSettings})
-  await window.aibotDesktop.setWindowPreset(desktopSettings.windowPreset)
+  if(applyWindow)await window.aibotDesktop.setWindowPreset(desktopSettings.windowPreset)
   applyAppearance()
   desktopPaths.value=await window.aibotDesktop.getPaths()
   notify('桌面设置已保存')
@@ -210,19 +222,18 @@ onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500)
 <div class="app-shell">
  <aside class="sidebar">
   <div class="brand"><div class="brand-mark"><img src="/aibot-logo.svg" alt="AIBOT"/></div><div class="brand-text"><strong>AIBOT Agent</strong><span>v{{status.version}}</span></div></div>
-  <nav class="main-nav"><button v-for="item in navigation" :key="item.id" class="nav-item" :class="{active:activePage===item.id}" @click="item.id==='home'?startNew():go(item.id)"><component :is="item.icon" :size="21"/><span>{{item.label}}</span></button></nav>
+  <nav class="main-nav"><button v-for="item in navigation" :key="item.id" class="nav-item" :class="{active:activePage===item.id}" @click="item.id==='home'?startNew():go(item.id)"><component :is="item.icon" :size="18"/><span>{{item.label}}</span></button></nav>
   <div class="sidebar-history"><div class="history-title">最近对话 <button class="icon-button" title="新建对话" @click="startNew"><Plus :size="17"/></button></div><button v-for="item in conversations.slice(0,12)" :key="item.id" class="history-row" @click="loadConversation(item)"><MessageSquare :size="16"/><span>{{item.title}}</span></button><p v-if="!conversations.length">暂无对话</p></div>
   <div class="sidebar-bottom"><button class="nav-item" @click="go('settings')"><Settings2 :size="20"/> 系统设置</button><div class="local-note"><span class="status-dot" :class="{online:status.status==='运行正常'}"></span> 本地运行 · V{{status.version}}</div></div>
  </aside>
  <main class="main-area">
-  <header v-if="activePage!=='home'" class="topbar"><h1>{{activePage==='settings'?'设置':pageTitle}}</h1><div class="topbar-actions"><button class="icon-button" title="刷新" @click="loadAll"><RefreshCw :size="20"/></button><button class="icon-button" title="设置" @click="go('settings')"><Settings2 :size="21"/></button></div></header>
+  <header v-if="activePage!=='home'" class="topbar"><h1>{{activePage==='settings'?'设置':pageTitle}}</h1><div class="topbar-actions"><button class="icon-button" title="刷新" @click="loadAll"><RefreshCw :size="18"/></button><button class="icon-button" title="设置" @click="go('settings')"><Settings2 :size="18"/></button></div></header>
   <div class="page-content" :class="{'home-page-content':activePage==='home'}">
    <section v-if="activePage==='home'" class="aibot-home">
-    <div class="home-top-tools"><button class="icon-button" title="能力中心" @click="go('tools')"><LayoutDashboard :size="23"/></button><button class="icon-button" title="系统设置" @click="go('settings')"><Settings2 :size="23"/></button><button class="icon-button" title="新对话" @click="startNew"><Plus :size="23"/></button></div>
-    <div class="hero"><div class="hero-waves"><svg viewBox="0 0 1100 240" preserveAspectRatio="none"><defs><linearGradient id="wave" x1="0" x2="1"><stop stop-color="#e4efff"/><stop offset=".55" stop-color="#a8bfff"/><stop offset="1" stop-color="#eee6ff"/></linearGradient></defs><path d="M0 118C130 156 173 20 318 102S510 187 645 94 802 14 940 105 1040 137 1100 100V220H0Z" fill="url(#wave)" opacity=".38"/><path d="M0 142C150 178 166 54 310 126S480 164 632 117 787 35 942 126 1039 150 1100 120" fill="none" stroke="#c2d0fa" stroke-width="3" opacity=".7"/></svg></div><div class="hero-orb"><img src="/aibot-logo.svg" alt="AIBOT Agent"/></div><h1>你好，欢迎使用 <span>AIBOT Agent</span></h1><p>你的 AI 工作伙伴 · 让 Agent 真正进入工作流</p><div class="mode-switch"><button :class="{active:workMode==='chat'}" @click="chooseMode('chat')"><MessageSquare :size="23"/> 对话</button><button :class="{active:workMode==='work'}" @click="chooseMode('work')"><Layers :size="23"/> 工作</button></div></div>
-    <div class="home-body"><div class="home-section-title"><h2>推荐任务</h2><button class="text-button" @click="recommendationIndex=(recommendationIndex+1)%recommendations.length">换一批 <RefreshCw :size="17"/></button></div><div class="recommendation-grid"><button v-for="(_,i) in recommendations" :key="i" class="recommendation-card" :class="recommendations[(i+recommendationIndex)%recommendations.length].color" @click="setPrompt(recommendations[(i+recommendationIndex)%recommendations.length].prompt)"><component :is="recommendations[(i+recommendationIndex)%recommendations.length].icon" :size="33"/><span><strong>{{recommendations[(i+recommendationIndex)%recommendations.length].name}}</strong><small>{{recommendations[(i+recommendationIndex)%recommendations.length].desc}}</small></span><ArrowRight :size="17"/></button></div>
-    <div class="home-section-title"><h2>快速创建</h2></div><div class="quick-grid"><button v-for="item in quickActions" :key="item.name" @click="setPrompt(item.prompt)"><component :is="item.icon" :size="21"/> {{item.name}}</button><button @click="marketTab='mcp';go('tools')"><Link2 :size="21"/> 调用工具</button><button @click="chooseUpload('input')"><Upload :size="21"/> 导入资料</button></div></div>
-    <div class="unified-composer"><div v-if="workMode==='work'" class="mode-note">工作模式：创建后台文本任务，结果自动保存到资料库；暂不自动操作外部应用。</div><div class="active-capabilities"><button v-for="item in selectedCapabilities" :key="item.id" @click="toggleCapability(item)">{{item.name}} <X :size="14"/></button><button v-for="item in libraryItems.filter(x=>attachedIds.includes(x.id))" :key="item.id" @click="toggleAttachment(item)">{{item.name}} <X :size="14"/></button></div><textarea ref="homeInput" v-model="chatInput" rows="2" :placeholder="workMode==='work'?'描述需要完成的工作……':'发送消息或创建任务…… / 使用技能 @ 添加资料'" @keydown.ctrl.enter.prevent="startChat"/><div class="unified-actions"><button class="icon-button" title="添加资料" @click="attachmentPicker=true"><Plus :size="24"/></button><button class="local-chip" :class="{authorized:computerSettings.enabled}" title="本地电脑控制权限" @click="computerModal=true"><Monitor :size="18"/> 本地电脑 <span>{{computerSettings.enabled?"已授权":"未授权"}}</span></button><button @click="openCapabilities('expert')"><Users :size="19"/> 专家 <ChevronDown :size="15"/></button><button @click="openCapabilities('skill')"><Layers :size="19"/> 技能 <ChevronDown :size="15"/></button><button @click="marketTab='mcp';go('tools')"><Puzzle :size="19"/> 插件 <ChevronDown :size="15"/></button><select v-model="chosenModelId" aria-label="选择模型"><option value="">默认模型</option><option v-for="m in enabledModels" :key="m.id" :value="m.id">{{m.name}}</option></select><div class="composer-spacer"/><button class="send-button" :disabled="!chatInput.trim()||chatLoading" @click="startChat"><Send :size="20"/> 发送</button></div></div>
+    <div class="home-top-tools"><button class="icon-button" title="能力中心" @click="go('tools')"><LayoutDashboard :size="18"/></button><button class="icon-button" title="系统设置" @click="go('settings')"><Settings2 :size="18"/></button><button class="icon-button" title="新对话" @click="startNew"><Plus :size="18"/></button></div>
+    <div class="hero"><div class="hero-copy"><span class="eyebrow">AIBOT WORKSPACE</span><h1>今天需要完成什么？</h1><p>从对话、任务执行到本地资料，在一个工作区完成。</p></div><div class="mode-switch"><button :class="{active:workMode==='chat'}" @click="chooseMode('chat')"><MessageSquare :size="18"/> 对话</button><button :class="{active:workMode==='work'}" @click="chooseMode('work')"><Layers :size="18"/> 工作</button></div></div>
+    <div class="home-body"><div class="home-section-title"><div><h2>从常用任务开始</h2><p>选择一个方向，或直接描述你的目标</p></div><button class="text-button" @click="recommendationIndex=(recommendationIndex+1)%recommendations.length">换一批 <RefreshCw :size="16"/></button></div><div class="recommendation-grid"><button v-for="(_,i) in recommendations" :key="i" class="recommendation-card" :class="recommendations[(i+recommendationIndex)%recommendations.length].color" @click="setPrompt(recommendations[(i+recommendationIndex)%recommendations.length].prompt)"><component :is="recommendations[(i+recommendationIndex)%recommendations.length].icon" :size="21"/><span><strong>{{recommendations[(i+recommendationIndex)%recommendations.length].name}}</strong><small>{{recommendations[(i+recommendationIndex)%recommendations.length].desc}}</small></span><ArrowRight :size="16"/></button></div></div>
+    <div class="unified-composer"><div v-if="workMode==='work'" class="mode-note">工作模式：创建后台文本任务，结果自动保存到资料库；暂不自动操作外部应用。</div><div class="active-capabilities"><button v-for="item in selectedCapabilities" :key="item.id" @click="toggleCapability(item)">{{item.name}} <X :size="14"/></button><button v-for="item in libraryItems.filter(x=>attachedIds.includes(x.id))" :key="item.id" @click="toggleAttachment(item)">{{item.name}} <X :size="14"/></button></div><textarea ref="homeInput" v-model="chatInput" rows="2" :placeholder="workMode==='work'?'描述需要完成的工作……':'发送消息或创建任务…… / 使用技能 @ 添加资料'" @keydown.ctrl.enter.prevent="startChat"/><div class="unified-actions"><button class="icon-button" title="添加资料" @click="attachmentPicker=true"><Plus :size="24"/></button><button class="local-chip" :class="{authorized:computerSettings.enabled}" title="本地电脑控制权限" @click="computerModal=true"><Monitor :size="18"/> 电脑控制 <span>{{computerSettings.enabled?"已授权":"未授权"}}</span></button><button @click="openCapabilities('expert')"><Users :size="19"/> 专家 <ChevronDown :size="15"/></button><button @click="openCapabilities('skill')"><Layers :size="19"/> 技能 <ChevronDown :size="15"/></button><button @click="marketTab='mcp';go('tools')"><Puzzle :size="19"/> 插件 <ChevronDown :size="15"/></button><select v-model="chosenModelId" aria-label="选择模型"><option value="">默认模型</option><option v-for="m in enabledModels" :key="m.id" :value="m.id">{{m.name}}</option></select><div class="composer-spacer"/><button class="send-button" :disabled="!chatInput.trim()||chatLoading" @click="startChat"><Send :size="20"/> 发送</button></div></div>
    </section>
    <section v-else-if="activePage==='chat'" class="chat-layout">
     <aside class="conversation-sidebar"><div class="conversation-sidebar-head"><strong>对话记录</strong><button class="square-button" @click="newConversation"><Plus :size="18"/></button></div><button class="new-conversation" @click="newConversation"><Plus :size="17"/> 新建对话</button><div class="conversation-list"><button v-for="item in conversations" :key="item.id" class="conversation-row" :class="{selected:conversationId===item.id}" @click="loadConversation(item)"><MessageSquare :size="16"/><span>{{item.title}}</span></button><div v-if="!conversations.length" class="empty-inline">暂无对话</div></div></aside>
@@ -250,7 +261,7 @@ onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500)
    </section>
    <section v-else-if="activePage==='memory'" class="page-section"><div class="page-heading"><div><h2>长期记忆</h2><p>保存需要跨会话使用的信息。记忆可查看、修改和删除。</p></div><button class="primary-button" @click="createMemory"><Plus :size="17"/> 新增记忆</button></div><div class="memory-toolbar"><div class="search-box"><Search :size="17"/><input v-model="memorySearch" placeholder="搜索记忆"/></div><span>{{memories.length}} 条已保存</span></div><div class="memory-list"><article v-for="item in filteredMemories" :key="item.id" class="memory-card"><div class="memory-card-head"><div><span class="memory-category">{{item.category}}</span><h3>{{item.title}}</h3></div><div class="row-actions"><button class="icon-button" @click="editMemory(item)"><FileText :size="17"/></button><button class="icon-button danger" @click="deleteMemory(item)"><Trash2 :size="17"/></button></div></div><p>{{item.content}}</p><span class="memory-source">{{item.source}} · {{formatTime(item.updated_at)}}</span></article><div v-if="!filteredMemories.length" class="empty-state"><Brain :size="34"/><h3>还没有长期记忆</h3><p>把稳定偏好、项目背景和长期约束保存下来，AIBOT 会在相关问题中检索使用。</p><button class="primary-button" @click="createMemory">新增第一条记忆</button></div></div><p class="market-footnote">当前采用手动保存与关键词检索。自动记忆提取、向量检索、记忆冲突处理和来源追踪将在后续版本完善。</p></section>
    <section v-else-if="activePage==='settings'" class="page-section settings-page">
- <div class="page-heading"><div><h2>系统设置</h2><p>统一管理模型、桌面显示、电脑权限、工作数据和安全策略。</p></div></div>
+ <div class="page-heading"><div><h2>系统设置</h2><p>管理桌面、模型、电脑权限、资料与运行环境。</p></div></div>
  <div class="settings-layout">
   <nav class="settings-nav" aria-label="设置分类">
    <button v-for="section in settingsSections" :key="section.id" :class="{active:settingsTab===section.id}" @click="settingsTab=section.id">
@@ -265,23 +276,58 @@ onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500)
     <div class="settings-section-head model-list-heading"><div><h3>已配置模型</h3><p>{{models.length}} 个配置 · {{enabledModels.length}} 个已启用</p></div></div>
     <div class="model-list"><article v-for="model in models" :key="model.id" class="model-row"><div class="model-mark"><Cpu :size="20"/></div><div class="model-details"><strong>{{model.name}}</strong><span>{{model.provider}} · {{model.model}}</span><small>{{model.apiKeyConfigured?'API 密钥已保存':'尚未配置密钥'}}</small></div><span class="model-state" :class="{disabled:!model.enabled}">{{model.enabled?'已启用':'已停用'}}</span><div class="row-actions"><button class="secondary-button" :disabled="testingModelId===model.id" @click="testModel(model)">{{testingModelId===model.id?'测试中…':'测试连接'}}</button><button class="icon-button" @click="resetModelDraft(model)"><Settings2 :size="17"/></button><button class="icon-button danger" @click="deleteModel(model)"><Trash2 :size="17"/></button></div></article><div v-if="!models.length" class="empty-inline">尚未配置模型，请从上方选择厂商。</div></div>
    </div>
-   <div v-else-if="settingsTab==='appearance'" class="settings-section">
-    <div class="settings-section-head"><div><h3>外观与显示</h3><p>调整字体、界面比例、主题和内容密度，修改后即时预览。</p></div><button class="secondary-button" @click="Object.assign(desktopSettings,{fontSize:15,uiScale:100,density:'comfortable',theme:'system'});applyAppearance()">恢复默认</button></div>
+   <div v-if="settingsTab==='general'" class="settings-section">
+    <div class="settings-section-head"><div><h3>常规与启动</h3><p>设置应用启动方式、默认工作页面和窗口关闭行为。</p></div></div>
     <div class="settings-grid">
-     <div class="settings-card"><h4>界面显示</h4>
+     <div class="settings-card"><h4>启动行为</h4>
+      <label class="setting-control"><span>启动后打开</span><select v-model="desktopSettings.defaultPage"><option value="home">工作台</option><option value="chat">对话</option><option value="tools">能力中心</option><option value="tasks">任务执行</option><option value="library">资料库</option><option value="memory">长期记忆</option></select></label>
+      <label class="setting-check"><input v-model="desktopSettings.startOnLogin" type="checkbox"/> Windows 登录后自动启动 AIBOT</label>
+     </div>
+     <div class="settings-card"><h4>窗口与退出</h4>
+      <label class="setting-control"><span>默认窗口尺寸</span><select v-model="desktopSettings.windowPreset"><option value="auto">自动适配当前屏幕</option><option value="1024x768">1024 × 768</option><option value="1280x800">1280 × 800</option><option value="1440x900">1440 × 900</option><option value="1600x900">1600 × 900</option><option value="maximized">启动时最大化</option></select></label>
+      <label class="setting-check"><input v-model="desktopSettings.rememberWindowSize" type="checkbox"/> 记住上次窗口位置和大小</label>
+      <label class="setting-check"><input v-model="desktopSettings.closeToTray" type="checkbox"/> 点击关闭时收纳到系统托盘</label>
+      <label class="setting-check"><input v-model="desktopSettings.confirmBeforeQuit" type="checkbox"/> 退出程序前显示确认提示</label>
+     </div>
+    </div>
+    <p class="settings-hint">收纳到托盘后，应用和本地服务仍会继续运行；从托盘菜单选择“退出 AIBOT Agent”才会完全关闭。</p>
+    <button class="primary-button settings-save" @click="saveDesktopSettings(true)">保存常规设置</button>
+   </div>
+   <div v-else-if="settingsTab==='appearance'" class="settings-section">
+    <div class="settings-section-head"><div><h3>外观与显示</h3><p>统一调整字体、字号、界面比例、主题和内容密度，修改后即时预览。</p></div><button class="secondary-button" @click="Object.assign(desktopSettings,{fontSize:15,uiScale:100,density:'comfortable',theme:'system',fontFamily:'system'});applyAppearance()">恢复默认</button></div>
+    <div class="settings-grid">
+     <div class="settings-card"><h4>字体与比例</h4>
+      <label class="setting-control"><span>字体</span><select v-model="desktopSettings.fontFamily" @change="applyAppearance"><option value="system">系统默认</option><option value="microsoft">微软雅黑 UI</option><option value="segoe">Segoe UI</option></select></label>
       <label class="setting-control"><span>字体大小 <strong>{{desktopSettings.fontSize}} px</strong></span><input v-model.number="desktopSettings.fontSize" type="range" min="12" max="20" step="1" @input="applyAppearance"/></label>
       <label class="setting-control"><span>界面缩放 <strong>{{desktopSettings.uiScale}}%</strong></span><input v-model.number="desktopSettings.uiScale" type="range" min="80" max="120" step="5" @input="applyAppearance"/></label>
+     </div>
+     <div class="settings-card"><h4>主题与布局</h4>
       <label class="setting-control"><span>主题</span><select v-model="desktopSettings.theme" @change="applyAppearance"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
       <label class="setting-control"><span>布局密度</span><select v-model="desktopSettings.density" @change="applyAppearance"><option value="comfortable">舒适</option><option value="compact">紧凑</option></select></label>
+      <p class="settings-hint">字号会同步影响导航、按钮、表单、正文和设置页面，不再只改变少数继承字号的元素。</p>
      </div>
-     <div class="settings-card"><h4>窗口行为</h4>
-      <label class="setting-control"><span>默认窗口尺寸</span><select v-model="desktopSettings.windowPreset"><option value="auto">自动适配当前屏幕</option><option value="1280x800">1280 × 800</option><option value="1440x900">1440 × 900</option><option value="maximized">启动时最大化</option></select></label>
-      <label class="setting-check"><input v-model="desktopSettings.rememberWindowSize" type="checkbox"/> 记住上次窗口位置和大小</label>
-      <label class="setting-check"><input v-model="desktopSettings.closeToTray" type="checkbox"/> 点击关闭时最小化到系统托盘</label>
-      <label class="setting-check"><input v-model="desktopSettings.startOnLogin" type="checkbox"/> Windows 登录后自动启动 AIBOT</label>
-      <p class="settings-hint">自动适配会依据可用桌面区域设置窗口大小；小屏幕会切换紧凑布局。</p>
+    </div>
+    <button class="primary-button settings-save" @click="saveDesktopSettings">保存外观设置</button>
+   </div>
+   <div v-else-if="settingsTab==='accessibility'" class="settings-section">
+    <div class="settings-section-head"><div><h3>辅助功能</h3><p>改善文字辨识、控件边界和长时间使用时的视觉舒适度。</p></div></div>
+    <div class="settings-grid">
+     <div class="settings-card"><h4>可读性</h4>
+      <label class="setting-check"><input v-model="desktopSettings.highContrast" type="checkbox" @change="applyAppearance"/> 增强文字与边界对比度</label>
+      <p class="settings-hint">提高正文、次级文字和控件边界的辨识度。</p>
      </div>
-    </div><button class="primary-button settings-save" @click="saveDesktopSettings">保存外观与窗口设置</button>
+     <div class="settings-card"><h4>动态效果</h4>
+      <label class="setting-check"><input v-model="desktopSettings.reduceMotion" type="checkbox" @change="applyAppearance"/> 减少动画与过渡效果</label>
+      <p class="settings-hint">关闭非必要的闪烁、位移和过渡动画。</p>
+     </div>
+     <div class="settings-card"><h4>键盘操作</h4>
+      <div class="setting-row"><span>工作台发送</span><strong>Ctrl + Enter</strong></div>
+      <div class="setting-row"><span>对话发送</span><strong>Enter</strong></div>
+      <div class="setting-row"><span>对话换行</span><strong>Shift + Enter</strong></div>
+      <p class="settings-hint">快捷键说明对应当前已实现的输入行为。</p>
+     </div>
+    </div>
+    <button class="primary-button settings-save" @click="saveDesktopSettings">保存辅助功能设置</button>
    </div>
    <div v-else-if="settingsTab==='computer'" class="settings-section">
     <div class="permission-hero" :class="{enabled:computerSettings.enabled}"><div class="permission-symbol"><Monitor :size="26"/></div><div><h3>本地电脑控制</h3><p>{{computerSettings.enabled?'已启用电脑控制权限。Agent 仍需遵守操作审批策略。':'默认关闭。开启后，Agent 才能按授权读取屏幕或操作鼠标键盘。'}}</p></div><span class="permission-state">{{computerSettings.enabled?'已授权':'未授权'}}</span></div>
@@ -305,10 +351,12 @@ onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500)
     <div class="settings-card settings-card-spaced"><h4>长期记忆</h4><p>管理用户确认保存的长期记忆，支持查看、编辑和删除。</p><button class="secondary-button" @click="go('memory')">打开长期记忆 <ArrowRight :size="16"/></button></div>
    </div>
    <div v-else-if="settingsTab==='workspace'" class="settings-section">
-    <h3>本地数据与文件</h3><p>应用数据、数据库、缓存和运行日志保存在当前 Windows 用户的数据目录中。</p>
-    <div class="setting-row"><span>应用数据目录</span><strong>{{desktopPaths.userData||'读取中…'}}</strong></div>
-    <div class="setting-row"><span>数据库与资料文件</span><strong>{{desktopPaths.data||'读取中…'}}</strong></div>
-    <div class="setting-row"><span>运行日志目录</span><strong>{{desktopPaths.logs||'读取中…'}}</strong></div>
+    <div class="settings-section-head"><div><h3>本地数据与文件</h3><p>查看应用数据、资料库和运行日志的实际保存位置。</p></div></div>
+    <div class="settings-card">
+     <div class="setting-row"><span>应用数据目录</span><strong>{{desktopPaths.userData||'读取中…'}}</strong></div>
+     <div class="setting-row"><span>数据库与资料文件</span><strong>{{desktopPaths.data||'读取中…'}}</strong></div>
+     <div class="setting-row"><span>运行日志目录</span><strong>{{desktopPaths.logs||'读取中…'}}</strong></div>
+    </div>
     <div class="settings-actions"><button class="secondary-button" @click="openDataFolder"><FolderOpen :size="17"/> 打开数据目录</button><button class="secondary-button" @click="openLogsFolder"><FolderOpen :size="17"/> 打开日志目录</button></div>
     <p class="settings-hint">卸载程序默认保留这些数据。更换电脑或重装系统前，请手动备份整个应用数据目录。</p>
    </div>
@@ -336,7 +384,7 @@ onMounted(()=>{setInterval(()=>{if(activePage.value==='tasks')loadTasks()},3500)
    </div>
   </div>
  </div>
-</section>>
+</section>
   </div>
  </main>
  <div v-if="computerModal" class="modal-backdrop" @click.self="computerModal=false"><div class="modal-card computer-modal"><div class="modal-header"><div><h2>本地电脑权限</h2><p>控制 AIBOT 是否可以读取屏幕和操作鼠标键盘。</p></div><button class="icon-button" @click="computerModal=false"><X :size="19"/></button></div><div class="permission-hero" :class="{enabled:computerSettings.enabled}"><div class="permission-symbol"><Monitor :size="24"/></div><div><strong>{{computerSettings.enabled?'电脑控制已授权':'电脑控制未授权'}}</strong><p>{{computerSettings.enabled?'Agent 可以使用下方明确授予的能力。':'默认关闭，开启后才允许 Agent 调用电脑操作工具。'}}</p></div></div><label class="setting-check setting-check-large"><input v-model="computerSettings.enabled" type="checkbox"/> 允许 AIBOT Agent 控制这台电脑</label><div class="settings-card"><h4>允许的能力</h4><label class="setting-check"><input v-model="computerSettings.screenCaptureEnabled" type="checkbox" :disabled="!computerSettings.enabled||!computerSettings.available"/> 读取屏幕截图</label><label class="setting-check"><input v-model="computerSettings.inputControlEnabled" type="checkbox" :disabled="!computerSettings.enabled||!computerSettings.available"/> 鼠标与键盘操作</label><label class="setting-control"><span>操作审批</span><select v-model="computerSettings.approvalMode" :disabled="!computerSettings.enabled"><option value="ask">每次操作前询问</option><option value="automatic">自动执行已授权操作</option></select></label></div><p class="settings-hint">推荐使用“每次操作前询问”。你可以批准单次操作或当前任务剩余操作。</p><div class="modal-footer"><button class="secondary-button" @click="computerModal=false">取消</button><button class="primary-button" :disabled="computerPermissionSaving" @click="saveComputerSettings">{{computerPermissionSaving?'保存中…':'保存权限'}}</button></div></div></div>
