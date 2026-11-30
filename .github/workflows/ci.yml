@@ -9,7 +9,7 @@ on:
 
 permissions:
   contents: read
-  actions: read
+  actions: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -54,6 +54,7 @@ jobs:
           mvn --batch-mode --no-transfer-progress clean verify 2>&1 | tee ci-logs/maven.log
       - name: 上传失败诊断报告
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: aibot-agent-ci-diagnostics
