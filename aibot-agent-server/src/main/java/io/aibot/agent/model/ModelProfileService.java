@@ -97,15 +97,19 @@ public class ModelProfileService {
         jdbc.update("INSERT INTO app_settings(key,value) VALUES (?,?), (?,?), (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 "model_health:" + id + ":status", status == null ? "UNKNOWN" : status,
                 "model_health:" + id + ":error", error == null ? "" : error.substring(0, Math.min(300, error.length())),
-                "model_health:" + id + ":checkedAt", java.time.Instant.now().toString());
-    }
-    private String healthValue(String id, String field, String fallback) {
-        return jdbc.query("SELECT value FROM app_settings WHERE key=?", (rs, row) -> rs.getString(1), "model_health:" + id + ":" + field).stream().findFirst().orElse(fallback);
+                "model_health:" + id + ":checkedAt", status == null || "UNKNOWN".equals(status) ? "" : java.time.Instant.now().toString());
     }
     private ModelProfileView view(ModelProfile p) {
+        String prefix = "model_health:" + p.id() + ":";
+        java.util.Map<String, String> health = new java.util.HashMap<>();
+        jdbc.query("SELECT key, value FROM app_settings WHERE key IN (?, ?, ?)",
+                rs -> { health.put(rs.getString(1), rs.getString(2)); },
+                prefix + "status", prefix + "error", prefix + "checkedAt");
+        String status = health.getOrDefault(prefix + "status", "UNKNOWN");
         return new ModelProfileView(p.id(), p.name(), p.provider(), p.baseUrl(), p.model(),
                 !p.apiKey().isBlank(), p.temperature(), p.maxTokens(), p.enabled(), p.createdAt(), p.updatedAt(),
-                healthValue(p.id(), "status", "UNKNOWN"), healthValue(p.id(), "error", ""), healthValue(p.id(), "checkedAt", ""));
+                status, health.getOrDefault(prefix + "error", ""),
+                "UNKNOWN".equals(status) ? "" : health.getOrDefault(prefix + "checkedAt", ""));
     }
 
     private String required(String value, String message) {
