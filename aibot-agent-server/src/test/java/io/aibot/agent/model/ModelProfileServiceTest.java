@@ -46,6 +46,21 @@ class ModelProfileServiceTest {
         assertTrue(refreshed.lastCheckedAt() != null && !refreshed.lastCheckedAt().isBlank());
     }
     @Test
+    void resetsHealthWhenProviderChangesAndRemovesHealthOnDelete() {
+        ModelProfileView created = models.save(new ModelProfileRequest(null, "测试模型", "OpenAI 兼容接口",
+                "https://api.example.com/v1", "test-model", "sk-test-only", 0.7, 2048, true));
+        models.recordHealth(created.id(), "INVALID_KEY", "密钥无效");
+        ModelProfileView updated = models.save(new ModelProfileRequest(created.id(), "测试模型", "Ollama",
+                "https://api.example.com/v1", "test-model", "", 0.7, 2048, true));
+        assertEquals("UNKNOWN", updated.healthStatus());
+        assertEquals("", updated.lastError());
+        models.delete(created.id());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM app_settings WHERE key IN (?, ?, ?)", Integer.class,
+                "model_health:" + created.id() + ":status", "model_health:" + created.id() + ":error",
+                "model_health:" + created.id() + ":checkedAt"));
+    }
+
+    @Test
     void keepsExistingSecretWhenEditingWithoutAReplacementKey() {
         ModelProfileView created = models.save(new ModelProfileRequest(
                 null, "测试模型", "OpenAI 兼容接口", "https://api.example.com/v1",
