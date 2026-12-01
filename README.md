@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="web/public/aibot-logo.svg" width="92" alt="AIBOT Agent" />
+<img src="assets/repository-cover.svg" width="100%" alt="AIBOT 开源项目封面" />
 
 # AIBOT Agent
 
@@ -16,6 +16,14 @@
 [**下载已验收 Windows 安装包 V0.7.1**](https://github.com/ZhangLiang-cn/aibot-agent/releases/download/v0.7.1/AIBOT-Agent-Setup-0.7.1-x64.exe) · [V0.7.1 发布说明](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1) · [V0.7.2 最新源码](https://github.com/ZhangLiang-cn/aibot-agent/tree/main) · [问题反馈](https://github.com/ZhangLiang-cn/aibot-agent/issues)
 
 </div>
+
+---
+
+| 产品形态 | 核心场景 | 获取方式 |
+| :--- | :--- | :--- |
+| Windows 本地 AI 工作台 | 模型、会话、记忆与受控操作 | V0.7.1 安装包 / V0.7.2 源码预览 |
+
+[全部开源作品](https://github.com/ZhangLiang-cn?tab=repositories) · [品牌官网](https://www.aibotcn.com) · [技术交流](mailto:578069230zl@gmail.com)
 
 ---
 
