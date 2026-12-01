@@ -8,6 +8,7 @@ import io.aibot.agent.security.LocalSecretCipher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -32,6 +33,7 @@ public class ModelProfileService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "模型配置不存在"));
     }
 
+    @Transactional
     public ModelProfileView save(ModelProfileRequest request) {
         String name = required(request.name(), "模型配置名称不能为空");
         String baseUrl = required(request.baseUrl(), "API 地址不能为空");
@@ -70,12 +72,15 @@ public class ModelProfileService {
                 """,
                 id, name, provider, baseUrl, model, cipher.encrypt(apiKey), temperature, maxTokens,
                 request.enabled() == null || request.enabled() ? 1 : 0);
-        if (existing == null || !existing.baseUrl().equals(baseUrl) || !existing.model().equals(model)
+        if (existing == null || !existing.provider().equals(provider) || !existing.baseUrl().equals(baseUrl) || !existing.model().equals(model)
                 || !existing.apiKey().equals(apiKey)) recordHealth(id, "UNKNOWN", "");
         return view(get(id));
     }
 
+    @Transactional
     public void delete(String id) {
+        jdbc.update("DELETE FROM app_settings WHERE key IN (?, ?, ?)",
+                "model_health:" + id + ":status", "model_health:" + id + ":error", "model_health:" + id + ":checkedAt");
         jdbc.update("DELETE FROM model_profiles WHERE id = ?", id);
         jdbc.update("UPDATE agents SET model_profile_id = NULL WHERE model_profile_id = ?", id);
     }
@@ -89,12 +94,10 @@ public class ModelProfileService {
     }
 
     public void recordHealth(String id, String status, String error) {
-        saveHealthValue(id, "status", status == null ? "UNKNOWN" : status);
-        saveHealthValue(id, "error", error == null ? "" : error.substring(0, Math.min(300, error.length())));
-        saveHealthValue(id, "checkedAt", java.time.Instant.now().toString());
-    }
-    private void saveHealthValue(String id, String field, String value) {
-        jdbc.update("INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", "model_health:" + id + ":" + field, value);
+        jdbc.update("INSERT INTO app_settings(key,value) VALUES (?,?), (?,?), (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                "model_health:" + id + ":status", status == null ? "UNKNOWN" : status,
+                "model_health:" + id + ":error", error == null ? "" : error.substring(0, Math.min(300, error.length())),
+                "model_health:" + id + ":checkedAt", java.time.Instant.now().toString());
     }
     private String healthValue(String id, String field, String fallback) {
         return jdbc.query("SELECT value FROM app_settings WHERE key=?", (rs, row) -> rs.getString(1), "model_health:" + id + ":" + field).stream().findFirst().orElse(fallback);
