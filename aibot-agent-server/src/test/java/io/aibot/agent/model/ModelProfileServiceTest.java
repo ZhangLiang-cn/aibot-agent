@@ -15,6 +15,8 @@ class ModelProfileServiceTest {
     private ModelProfileService models;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private io.aibot.agent.security.LocalSecretCipher cipher;
 
     @BeforeEach
     void clearDatabase() {
@@ -47,6 +49,20 @@ class ModelProfileServiceTest {
         assertEquals("模型服务额度不足。", refreshed.lastError());
         assertTrue(refreshed.lastCheckedAt() != null && !refreshed.lastCheckedAt().isBlank());
     }
+    @Test
+    void restoresHealthInNewServiceInstance() {
+        ModelProfileView created = models.save(new ModelProfileRequest(null, "恢复测试", "Ollama",
+                "http://localhost:11434/v1", "test-model", "", 0.7, 2048, true));
+        models.recordHealth(created.id(), "INVALID_KEY", "密钥无效");
+        ModelProfileView before = models.list().stream().filter(x -> x.id().equals(created.id())).findFirst().orElseThrow();
+        ModelProfileService restarted = new ModelProfileService(new JdbcTemplate(jdbc.getDataSource()), cipher);
+        ModelProfileView restored = restarted.list().stream().filter(x -> x.id().equals(created.id())).findFirst().orElseThrow();
+        assertEquals(before.healthStatus(), restored.healthStatus());
+        assertEquals(before.lastError(), restored.lastError());
+        assertEquals(before.lastCheckedAt(), restored.lastCheckedAt());
+        assertTrue(!restored.lastCheckedAt().isBlank());
+    }
+
     @Test
     void resetsHealthWhenProviderChangesAndRemovesHealthOnDelete() {
         ModelProfileView created = models.save(new ModelProfileRequest(null, "测试模型", "OpenAI 兼容接口",
