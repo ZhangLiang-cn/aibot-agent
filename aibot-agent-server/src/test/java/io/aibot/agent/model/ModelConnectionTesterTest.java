@@ -16,6 +16,22 @@ class ModelConnectionTesterTest {
         assertEquals("模型服务请求过于频繁或触发限流。请稍后重试，或切换到其他模型。", ModelErrorTranslator.toUserMessage(429, "rate_limit_exceeded"));
     }
     @Test
+    void healthClassificationMatchesProviderBillingAndAuthenticationMessages() {
+        assertEquals("INSUFFICIENT_BALANCE", ModelErrorTranslator.healthCode(new ModelApiException(429, "insufficient_balance")));
+        assertEquals("INVALID_KEY", ModelErrorTranslator.healthCode(new ModelApiException(400, "invalid_api_key")));
+        assertEquals("RATE_LIMITED", ModelErrorTranslator.healthCode(new ModelApiException(400, "rate_limit_exceeded")));
+        assertEquals("UNAVAILABLE", ModelErrorTranslator.healthCode(new ModelApiException(408, "")));
+        assertEquals("UNAVAILABLE", ModelErrorTranslator.healthCode(new ModelApiException("network", new java.net.http.HttpTimeoutException("timeout"))));
+    }
+    @Test
+    void translatesPermissionMissingModelAndServerFailuresWithoutLeakingPayload() {
+        for (int status : new int[] {403, 404, 500, 502, 503, 599}) {
+            String message = ModelErrorTranslator.toUserMessage(status, "private-provider-payload");
+            org.junit.jupiter.api.Assertions.assertFalse(message.contains("private-provider-payload"));
+            org.junit.jupiter.api.Assertions.assertTrue(message.contains(status == 403 ? "权限" : status == 404 ? "不存在" : "暂时不可用"));
+        }
+    }
+    @Test
     void rejectsEmptySuccessfulResponses() {
         for (String reply : new String[] {null, "", "   "}) {
             var error = org.junit.jupiter.api.Assertions.assertThrows(ModelApiException.class,

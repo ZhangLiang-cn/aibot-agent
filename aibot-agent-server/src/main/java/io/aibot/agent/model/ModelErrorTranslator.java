@@ -44,10 +44,12 @@ public final class ModelErrorTranslator {
         while (current != null) {
             if (current instanceof ModelApiException api) {
                 int status = api.statusCode();
-                if (status == 402) return "INSUFFICIENT_BALANCE";
-                if (status == 401) return "INVALID_KEY";
-                if (status == 429) return "RATE_LIMITED";
-                if (status >= 500) return "UNAVAILABLE";
+                if (status == 0 && api.getCause() != null) { current = api.getCause(); continue; }
+                String message = toUserMessage(status, api.responseBody());
+                if (message.equals(toUserMessage(402, ""))) return "INSUFFICIENT_BALANCE";
+                if (message.equals(toUserMessage(401, ""))) return "INVALID_KEY";
+                if (message.equals(toUserMessage(429, ""))) return "RATE_LIMITED";
+                if (status == 0 || status == 408 || (status >= 500 && status <= 599)) return "UNAVAILABLE";
                 return "ERROR";
             }
             if (current instanceof HttpTimeoutException) return "UNAVAILABLE";
