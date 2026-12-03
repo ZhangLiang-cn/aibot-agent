@@ -104,6 +104,15 @@ jobs:
           gh release download "v$previousVersion" --repo $env:GITHUB_REPOSITORY --pattern "AIBOT-Agent-Setup-$previousVersion-x64.exe" --dir $previousDir
           if ($LASTEXITCODE -ne 0) { throw "无法下载 V$previousVersion 基线安装包，不能完成覆盖升级验收" }
           $oldInstaller = Join-Path $previousDir "AIBOT-Agent-Setup-$previousVersion-x64.exe"
+          # Capture a small WER dump on the disposable CI runner for installer crashes.
+          $dumpDir = Join-Path $env:RUNNER_TEMP "AIBOTInstallerDumps"
+          New-Item -ItemType Directory -Force -Path $dumpDir | Out-Null
+          $dumpKey = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$(Split-Path $oldInstaller -Leaf)"
+          New-Item -Path $dumpKey -Force | Out-Null
+          New-ItemProperty -Path $dumpKey -Name DumpFolder -PropertyType ExpandString -Value $dumpDir -Force | Out-Null
+          New-ItemProperty -Path $dumpKey -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+          New-ItemProperty -Path $dumpKey -Name DumpCount -PropertyType DWord -Value 2 -Force | Out-Null
+          if ((Get-ItemProperty $dumpKey).DumpType -ne 1) { throw "安装诊断配置校验失败" }
           function Install-Aibot([string]$installerPath, [string]$target) {
             # NSIS requires /D to be last and unquoted; use a single argument string.
             # Preserve the real Windows profile for NSIS shell-folder resolution.
@@ -120,6 +129,9 @@ jobs:
             if ($process.ExitCode -ne 0) {
               Write-Host "安装失败：$installerPath；目标：$target；退出码：$($process.ExitCode)"
               Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-5); Id=1000,1001} -ErrorAction SilentlyContinue | Select-Object -First 8 TimeCreated,Id,Message | Format-List | Out-Host
+              Start-Sleep -Seconds 10
+              Get-ChildItem $dumpDir -Filter *.dmp -ErrorAction SilentlyContinue | Select-Object Name,Length | Format-Table | Out-Host
+              Get-WinEvent -FilterHashtable @{LogName="Application"; ProviderName="Application Error"; Id=1000; StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -like "*$(Split-Path $installerPath -Leaf)*" } | Select-Object -First 3 TimeCreated,Message | Format-List | Out-Host
               throw "安装程序退出码：$($process.ExitCode)；文件：$installerPath"
             }
             $deadline = (Get-Date).AddSeconds(30)
