@@ -107,13 +107,13 @@ jobs:
           # Capture a small WER dump on the disposable CI runner for installer crashes.
           $dumpDir = Join-Path $env:RUNNER_TEMP "AIBOTInstallerDumps"
           New-Item -ItemType Directory -Force -Path $dumpDir | Out-Null
-          $dumpKey = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$(Split-Path $oldInstaller -Leaf)"
-          New-Item -Path $dumpKey -Force | Out-Null
-          New-ItemProperty -Path $dumpKey -Name DumpFolder -PropertyType ExpandString -Value $dumpDir -Force | Out-Null
-          New-ItemProperty -Path $dumpKey -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
-          New-ItemProperty -Path $dumpKey -Name DumpCount -PropertyType DWord -Value 2 -Force | Out-Null
-          if ((Get-ItemProperty $dumpKey).DumpType -ne 1) { throw "安装诊断配置校验失败" }
           function Install-Aibot([string]$installerPath, [string]$target) {
+            $dumpKey = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$(Split-Path $installerPath -Leaf)"
+            New-Item -Path $dumpKey -Force | Out-Null
+            New-ItemProperty -Path $dumpKey -Name DumpFolder -PropertyType ExpandString -Value $dumpDir -Force | Out-Null
+            New-ItemProperty -Path $dumpKey -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+            New-ItemProperty -Path $dumpKey -Name DumpCount -PropertyType DWord -Value 2 -Force | Out-Null
+            if ((Get-ItemProperty $dumpKey).DumpType -ne 1) { throw "安装诊断配置校验失败" }
             # NSIS requires /D to be last and unquoted; use a single argument string.
             # Preserve the real Windows profile for NSIS shell-folder resolution.
             $savedAppData = $env:APPDATA
@@ -316,10 +316,20 @@ jobs:
           $freshLocalAppData = Join-Path $env:RUNNER_TEMP "AIBOTFreshLocalAppData"
           New-Item -ItemType Directory -Force -Path $freshAppData,$freshLocalAppData | Out-Null
           try {
+            $dumpDir = Join-Path $env:RUNNER_TEMP "AIBOTInstallerDumps"
+            New-Item -ItemType Directory -Force -Path $dumpDir | Out-Null
+            $dumpKey = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$(Split-Path $installer -Leaf)"
+            New-Item -Path $dumpKey -Force | Out-Null
+            New-ItemProperty -Path $dumpKey -Name DumpFolder -PropertyType ExpandString -Value $dumpDir -Force | Out-Null
+            New-ItemProperty -Path $dumpKey -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+            New-ItemProperty -Path $dumpKey -Name DumpCount -PropertyType DWord -Value 2 -Force | Out-Null
+            if ((Get-ItemProperty $dumpKey).DumpType -ne 1) { throw "安装诊断配置校验失败" }
             # Keep Windows shell folders intact for NSIS, as in the upgrade test.
             $process = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList "/S /currentuser /D=$target"
             if ($process.ExitCode -ne 0) {
               Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-5); Id=1000,1001} -ErrorAction SilentlyContinue | Select-Object -First 8 TimeCreated,Id,Message | Format-List | Out-Host
+              Start-Sleep -Seconds 10
+              Get-ChildItem $dumpDir -Filter *.dmp -ErrorAction SilentlyContinue | Select-Object Name,Length | Format-Table | Out-Host
               throw "新版全新安装失败：$($process.ExitCode)"
             }
             $env:APPDATA = $freshAppData
