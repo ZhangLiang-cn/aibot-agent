@@ -1,0 +1,46 @@
+name: AIBOT LangGraph end-to-end
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      AIBOT_LANGGRAPH_URL: http://127.0.0.1:8782
+      AIBOT_LANGGRAPH_TOKEN: testing_only_local_ci_bearer_not_for_deployment
+      AIBOT_SMOKE_PUBLIC_URL: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Build existing AIBOT server and install Python runtime
+        run: |
+          python -m pip install -r aibot-runtime/requirements.txt
+          mvn --batch-mode --no-transfer-progress -pl aibot-agent-server -am -DskipTests package
+      - name: Start model, graph and original API, then verify TCP streaming
+        run: |
+          export AIBOT_DATA_DIR="$RUNNER_TEMP/aibot-sse-data"
+          mkdir -p "$AIBOT_DATA_DIR"
+          python -m uvicorn --app-dir aibot-runtime mock_provider:app --port 8783 > mock.log 2>&1 &
+          p1=$!
+          python -m uvicorn --app-dir aibot-runtime app:app --port 8782 --no-access-log > runtime.log 2>&1 &
+          p2=$!
+          java -jar "$(find aibot-agent-server/target -maxdepth 1 -name '*.jar' -type f | head -n1)" > server.log 2>&1 &
+          p3=$!
+          trap 'kill "$p1" "$p2" "$p3" 2>/dev/null || true' EXIT
+          for url in http://127.0.0.1:8783/healthz http://127.0.0.1:8782/healthz http://127.0.0.1:8080/actuator/health; do
+            curl -fsS --retry 25 --retry-delay 1 --retry-connrefused "$url" > /dev/null || { cat runtime.log server.log; exit 1; }
+          done
+          python aibot-runtime/smoke.py || { cat runtime.log server.log; exit 1; }

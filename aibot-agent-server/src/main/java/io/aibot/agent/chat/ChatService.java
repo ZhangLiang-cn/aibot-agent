@@ -1,5 +1,6 @@
 package io.aibot.agent.chat;
 
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -20,6 +21,7 @@ import io.aibot.agent.model.ModelProfile;
 import io.aibot.agent.model.ModelProfileService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,11 @@ public class ChatService {
     private final ObjectMapper mapper;
     private final ComputerUseService computer;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
+
+    @Value("${AIBOT_LANGGRAPH_URL:}")
+    private String langGraphUrl = "";
+    @Value("${AIBOT_LANGGRAPH_TOKEN:}")
+    private String langGraphToken = "";
 
     public ChatService(JdbcTemplate jdbc, AgentProfileService agents, ModelProfileService models, ObjectMapper mapper, ComputerUseService computer) {
         this.jdbc = jdbc;
@@ -209,29 +216,30 @@ public class ChatService {
                     payload.put("tool_choice", "auto");
                 }
 
-                HttpRequest request = HttpRequest.newBuilder(ModelConnectionTester.chatEndpoint(model.baseUrl()))
-                        .timeout(Duration.ofMinutes(3))
-                        .header("Authorization", "Bearer " + model.apiKey())
-                        .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)))
-                        .build();
+                HttpRequest request = buildModelRequest(model, payload);
 
                 HttpResponse<Stream<String>> response = client.send(request, HttpResponse.BodyHandlers.ofLines());
                 Map<Integer, ToolCallBuffer> toolCalls = new java.util.TreeMap<>();
                 try (Stream<String> lines = response.body()) {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {
                         String error = lines.limit(20).reduce("", (a, b) -> a + b + "\\n");
-                        throw new ModelApiException(response.statusCode(), error);
+                        throw new ModelApiException(langGraphUrl.isBlank() ? response.statusCode() : 503,
+                                langGraphUrl.isBlank() ? error : "");
                     }
-                    models.recordHealth(model.id(), "AVAILABLE", "");
+                    if (langGraphUrl.isBlank()) models.recordHealth(model.id(), "AVAILABLE", "");
+                    boolean workerDone = false;
                     var iterator = lines.iterator();
                     while (iterator.hasNext()) {
                         String line = iterator.next();
                         if (!line.startsWith("data:")) continue;
                         String data = line.substring(5).trim();
                         if (data.isEmpty()) continue;
-                        if ("[DONE]".equals(data)) break;
+                        if ("[DONE]".equals(data)) { workerDone = true; break; }
                         JsonNode root = mapper.readTree(data);
+                        if (root.has("workerError")) {
+                            int status = root.path("workerError").asInt(502);
+                            throw new ModelApiException(status, "");
+                        }
                         JsonNode delta = root.path("choices").path(0).path("delta");
                         JsonNode content = delta.path("content");
                         if (content.isString()) {
@@ -254,6 +262,10 @@ public class ChatService {
                                 if (!arguments.isEmpty()) buffer.arguments.append(arguments);
                             }
                         }
+                    }
+                    if (!langGraphUrl.isBlank()) {
+                        if (!workerDone) throw new ModelApiException(502, "");
+                        models.recordHealth(model.id(), "AVAILABLE", "");
                     }
                 }
 
@@ -317,6 +329,32 @@ public class ChatService {
         } finally {
             computer.finishConversation(conversationId);
         }
+    }
+
+    private HttpRequest buildModelRequest(ModelProfile model, Map<String, Object> payload) {
+        URI provider = ModelConnectionTester.chatEndpoint(model.baseUrl());
+        if (langGraphUrl.isBlank())
+            return HttpRequest.newBuilder(provider)
+                    .timeout(Duration.ofMinutes(3))
+                    .header("Authorization", "Bearer " + model.apiKey())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)))
+                    .build();
+        URI runtime = URI.create(langGraphUrl);
+        if (!"http".equals(runtime.getScheme()) || !"127.0.0.1".equals(runtime.getHost())
+                || runtime.getPort() < 1 || runtime.getPort() > 65535 || runtime.getUserInfo() != null
+                || runtime.getQuery() != null || runtime.getFragment() != null
+                || (runtime.getPath() != null && !runtime.getPath().isEmpty() && !"/".equals(runtime.getPath()))
+                || !langGraphToken.matches("[A-Za-z0-9_-]{32,256}"))
+            throw new IllegalStateException("LangGraph runtime configuration is invalid");
+        return HttpRequest.newBuilder(runtime.resolve("/internal/v1/model-round"))
+                .timeout(Duration.ofMinutes(3))
+                .header("Authorization", "Bearer " + langGraphToken)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(Map.of(
+                        "endpoint", provider.toString(), "provider_key", model.apiKey() == null ? "" : model.apiKey(),
+                        "payload", payload))))
+                .build();
     }
 
     private static final class ToolCallBuffer {

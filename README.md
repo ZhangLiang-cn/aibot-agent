@@ -137,3 +137,14 @@ mvn -pl aibot-agent-server -am spring-boot:run
 ## 许可证
 
 本仓库原创代码采用 [MIT License](LICENSE)。第三方依赖、字体、图标及其他组件仍按各自许可证和版权声明使用；本仓库许可证不改变第三方授权条件。
+
+### LangGraph + Python 推理运行时
+
+AIBOT 的聊天界面、`/api/v1/chat/stream`、历史记录、资料库、模型配置以及本地电脑权限仍走原有入口。配置 Python 运行时后，每轮模型调用由 LangGraph 的参数准备节点和流式推理节点执行，Java 继续负责存储、SSE 转发与受权限控制的本地工具。此版本迁移聊天推理，不是全量移除 Java。
+
+1. 使用 Python 3.11+（CI 用 3.12），执行 `python -m pip install -r aibot-runtime/requirements.txt`。
+2. 用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成运行时令牌，并在 Python、Java 两个进程的环境变量中设置相同的 `AIBOT_LANGGRAPH_TOKEN`。不要提交令牌。
+3. 执行 `python -m uvicorn --app-dir aibot-runtime app:app --host 127.0.0.1 --port 8782 --no-access-log --limit-concurrency 32`。也支持通过 `docker compose --profile langgraph up -d --build langgraph` 启动。对 Ollama 等本机模型建议使用宿主机启动 Python，容器内的回环地址不是宿主机。
+4. Java 启动时设置 `AIBOT_LANGGRAPH_URL=http://127.0.0.1:8782`，然后照原方式启动。模型支持 HTTPS 或运行时同机的 HTTP 回环地址。已配置的运行时故障会返回报错而不自动重复模型请求。取消此变量并重启 Java 可回到原链路，不改已有数据。
+
+在 GitHub Actions 的 **AIBOT LangGraph end-to-end** 中验证：启动本地测试模型和 Python 运行时及现有 Java API，通过原聊天 SSE 发请求，检查完整事件、拒绝未授权请求、拒绝不安全的模型地址，以及截断时明确报错。CI 的模型为测试用，不代表任何第三方模型已线上联网验证。
