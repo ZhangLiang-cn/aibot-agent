@@ -36,6 +36,15 @@ services:
       timeout: 5s
       retries: 12
 
+  langgraph:
+    profiles: ["langgraph"]
+    build: ./aibot-runtime
+    restart: unless-stopped
+    environment:
+      AIBOT_LANGGRAPH_TOKEN: ${AIBOT_LANGGRAPH_TOKEN:-}
+    ports:
+      - "127.0.0.1:8782:8782"
+
 volumes:
   aibot-mysql-data:
   aibot-redis-data:

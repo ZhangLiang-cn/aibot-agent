@@ -48,3 +48,8 @@ coverage/
 # Test reports
 surefire-reports/
 failsafe-reports/
+
+# Generated Python runtime files
+__pycache__/
+*.py[cod]
+.venv/
