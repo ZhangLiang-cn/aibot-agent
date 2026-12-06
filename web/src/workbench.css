@@ -206,3 +206,18 @@ body[data-density="compact"] .topbar { height: 43px; flex-basis: 43px; }
 .unified-actions .local-chip span, .unified-actions .local-chip em, .active-capabilities button) {
   font-size: max(13px,.82rem);
 }
+@media (max-width: 600px) {
+  .settings-layout,.settings-grid,.connector-layout { grid-template-columns: minmax(0,1fr); }
+  .extension-grid,.memory-list { grid-template-columns: minmax(0,1fr); }
+  .library-toolbar,.market-toolbar,.memory-toolbar,.settings-section-head,
+  .extension-actions,.task-line,.model-row,.settings-actions { flex-wrap: wrap; }
+  .market-toolbar .search-box,.library-toolbar .search-box,.memory-toolbar .search-box {
+    width: 100%; min-width: 0; margin-inline-start: 0;
+  }
+  .filter-tabs,.market-scope,.capability-tabs { flex-wrap: wrap; }
+  .settings-nav button,.extension-card h3,.memory-card h3,.row-main strong { min-width: 0; overflow-wrap: anywhere; }
+  .provider-select,.model-details { min-width: 0; max-width: 100%; }
+  .connector-card-head { flex-wrap: wrap; }
+  .connector-card-head > div { min-width: 0; }
+  .model-row .row-actions { flex: 0 0 auto; margin-inline-start: auto; }
+}
