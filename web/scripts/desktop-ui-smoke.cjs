@@ -71,13 +71,18 @@ async function goTo(page, id, selector, width) {
 
 async function main() {
   await fs.mkdir(outputDir, { recursive: true })
-  const browser = await chromium.launch({ headless: true })
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.AIBOT_UI_CHROMIUM || undefined })
   const report = []
   try {
     for (const item of cases) {
       const context = await browser.newContext({
         viewport: { width: item.width, height: item.height },
         deviceScaleFactor: item.dpr
+      })
+      // Playwright loads the installed web backend, not an Electron renderer. Supply
+      // only the surface of the preload bridge used by the title-bar smoke assertions.
+      await context.addInitScript(() => {
+        window.aibotDesktop = { getSettings: async () => ({}), getWindowState: async () => ({ isMaximized: false }) }
       })
       const page = await context.newPage()
       const suffix = `${item.width}x${item.height}-dpr${String(item.dpr).replace('.', '_')}`
@@ -87,7 +92,7 @@ async function main() {
       await page.screenshot({ path: path.join(outputDir, `home-${suffix}.png`) })
       const home = await inspectLayout(page, 'home', item.width)
 
-      const autoCollapsed = item.width <= 1180
+      const autoCollapsed = item.width <= 780
       if (autoCollapsed) {
         await page.waitForFunction(() => document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed'))
       } else {
@@ -106,6 +111,22 @@ async function main() {
       await page.waitForSelector('.context-panel', { state: 'detached', timeout: 8000 })
 
       const chat = await goTo(page, 'chat', '.chat-layout', item.width)
+      const composer = page.locator('.chat-composer')
+      const plus = composer.getByRole('button', { name: '添加能力', exact: true })
+      await plus.click()
+      const abilities = page.getByRole('dialog', { name: '添加能力' })
+      await abilities.getByRole('button', { name: '专家', exact: true }).click()
+      await abilities.getByRole('button', { name: '连接器', exact: true }).click()
+      await abilities.getByRole('button', { name: '完成', exact: true }).click()
+      await abilities.waitFor({ state: 'hidden' })
+      await composer.getByRole('button', { name: '控制电脑', exact: true }).click()
+      await page.getByRole('heading', { name: '本地电脑权限' }).waitFor()
+      await page.locator('.computer-modal').getByRole('button', { name: '取消', exact: true }).press('Enter')
+      await page.locator('.computer-modal').waitFor({ state: 'hidden' })
+      await composer.getByRole('button', { name: '选择模型', exact: true }).click()
+      await composer.getByRole('listbox', { name: '选择模型', exact: true }).waitFor()
+      await composer.getByRole('button', { name: '选择模型', exact: true }).click()
+      await composer.getByRole('button', { name: '语音识别', exact: true }).waitFor()
       await page.screenshot({ path: path.join(outputDir, 'chat-' + suffix + '.png') })
       const tasks = await goTo(page, 'tasks', '.task-history', item.width)
       await page.screenshot({ path: path.join(outputDir, 'tasks-' + suffix + '.png') })
