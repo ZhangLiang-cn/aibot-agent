@@ -68,6 +68,8 @@ async def run_provider(state: Round) -> Round:
                 if not res.is_success:
                     writer({"workerError": provider_status if 400 <= provider_status <= 599 else 502})
                     return {"status": provider_status}
+                finish_reason = None
+                tool_chunks = False
                 async for line in res.aiter_lines():
                     if not line.startswith("data:"):
                         continue
@@ -75,6 +77,9 @@ async def run_provider(state: Round) -> Round:
                     if not text:
                         continue
                     if text == "[DONE]":
+                        if finish_reason is None or tool_chunks != (finish_reason == "tool_calls"):
+                            writer({"workerError": 502, "streamProblem": "protocol"})
+                            return {"status": 502}
                         writer({"done": True})
                         return {"status": 200}
                     if len(text) > MAX_EVENT_CHARS:
@@ -82,14 +87,37 @@ async def run_provider(state: Round) -> Round:
                     data = json.loads(text)
                     if not isinstance(data, dict) or not isinstance(data.get("choices"), list):
                         raise ValueError("invalid provider event")
-                    writer({"data": {"choices": data["choices"]}})
+                    choices = data["choices"]
+                    if choices:
+                        if finish_reason is not None or len(choices) != 1 or not isinstance(choices[0], dict):
+                            raise ValueError("invalid provider choice")
+                        choice = choices[0]
+                        reason = choice.get("finish_reason")
+                        if reason in ("length", "content_filter"):
+                            writer({"workerError": 502, "streamProblem": reason})
+                            return {"status": 502}
+                        if reason is not None:
+                            if reason not in ("stop", "tool_calls"):
+                                raise ValueError("invalid finish reason")
+                            finish_reason = reason
+                        delta = choice.get("delta")
+                        if not isinstance(delta, dict) and (finish_reason is None or delta is not None):
+                            raise ValueError("invalid provider delta")
+                        if isinstance(delta, dict):
+                            chunks = delta.get("tool_calls")
+                            if chunks is not None and not isinstance(chunks, list):
+                                raise ValueError("invalid tool chunks")
+                            tool_chunks = tool_chunks or bool(chunks)
+                    writer({"data": {"choices": choices}})
                 # Missing terminator is a failed round, not a complete answer to persist.
-                writer({"workerError": 502})
+                writer({"workerError": 502, "streamProblem": "protocol"})
                 return {"status": 502}
     except (httpx.TimeoutException, TimeoutError):
         writer({"workerError": 408})
         return {"status": 408}
-    except (httpx.HTTPError, ValueError):
+    except ValueError:
+        writer({"workerError": 502, "streamProblem": "protocol"})
+    except httpx.HTTPError:
         writer({"workerError": 502})
     return {"status": 502}
 

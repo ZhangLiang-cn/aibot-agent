@@ -18,3 +18,11 @@ GitHub Actions 的 Windows 构建任务会：
 - 使用 electron-builder 生成 x64 NSIS 安装程序。
 
 安装包不要求用户另行安装 Java、Node.js、Maven、MySQL 或 Docker。应用数据保存在当前 Windows 用户的应用数据目录中，卸载时默认保留数据。
+
+### 内置 LangGraph
+
+Windows x64 安装包内置 CPython 和已锁定的 LangGraph Python 依赖；安装和启动不需要系统 Python，也不会在用户机器上下载依赖。Electron 使用随机回环端口及每次启动生成的进程内令牌启动 Python worker，然后由原 Java 后端通过本机连接调用。令牌不会写入配置、前端或日志。Java 仍保留本地数据和工具的权限控制。
+
+安装资源缺失或启动失败时，窗口和托盘会说明进入 Java 兼容模式。已经启动的 worker 意外退出时，应用会提醒重启，不自动把正在执行的请求转给另一个引擎。仅为临时排查，可退出程序后设置 `AIBOT_DESKTOP_DISABLE_LANGGRAPH=1` 再重启，托盘会显示手动启用兼容模式；取消环境变量后重启可恢复。完全退出应用会关闭 worker；关闭窗口回到托盘则保持运行。
+
+构建维护：`build-windows-runtime.ps1` 从 Python 官方下载 Windows x64 embeddable ZIP，并验证固定 SHA-256；`runtime-requirements.lock` 锁定实际使用的 Windows wheel。更新锁文件时，先用 `uv pip compile aibot-runtime/requirements.txt --python-version 3.14 --python-platform x86_64-pc-windows-msvc --generate-hashes -o <候选锁>`；再用 `pip download --only-binary=:all: --require-hashes --no-deps --platform win_amd64 --python-version 3.14 --implementation cp -r <候选锁>` 下载实际选择的 wheel，保留已核对的版本和 wheel SHA-256。CI 对内置解释器、本地 worker 生命周期、全新安装和覆盖升级后的实际聊天 SSE 分别验收，不使用真实模型密钥。主分支和手动运行通过后，安装程序可从对应 Actions 运行的 Artifacts 下载，保留 7 天。未通过前不把安装包标为已验证。

@@ -50,3 +50,8 @@ CREATE TABLE IF NOT EXISTS extension_packages (extension_id TEXT PRIMARY KEY,com
 CREATE TABLE IF NOT EXISTS local_tasks(id TEXT PRIMARY KEY,title TEXT NOT NULL,prompt TEXT NOT NULL,model_id TEXT NOT NULL,next_run INTEGER NOT NULL,interval_minutes INTEGER NOT NULL DEFAULT 0,enabled INTEGER NOT NULL DEFAULT 1,created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS local_task_runs(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,status TEXT NOT NULL,created_at INTEGER NOT NULL,finished_at INTEGER,artifact_id TEXT,error TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS idx_local_tasks_due ON local_tasks(enabled,next_run);
+
+-- Supplementary tables avoid rewriting older local task and delivery records.
+CREATE TABLE IF NOT EXISTS local_task_options(task_id TEXT PRIMARY KEY, expected_text TEXT, response_format TEXT NOT NULL DEFAULT 'TEXT' CHECK(response_format IN ('TEXT','JSON')), manual_pending INTEGER NOT NULL DEFAULT 0 CHECK(manual_pending IN (0,1)));
+CREATE TABLE IF NOT EXISTS local_task_run_drafts(run_id TEXT PRIMARY KEY, content TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS local_task_run_acceptance(run_id TEXT PRIMARY KEY, verification TEXT NOT NULL CHECK(verification IN ('HUMAN_ACCEPTED','EXACT_MATCH')), note TEXT, accepted_at INTEGER NOT NULL);

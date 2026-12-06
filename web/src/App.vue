@@ -79,8 +79,50 @@ function handleCapabilityKeydown(event){
 }
 function toggleAttachment(item){if(attachedIds.value.includes(item.id))attachedIds.value=attachedIds.value.filter(x=>x!==item.id);else if(attachedIds.value.length<5)attachedIds.value.push(item.id);else notify('最多选择五份资料')}
 const attachmentPicker=ref(false)
-const tasks=ref([]),taskRuns=ref([]),taskModal=ref(false),taskDraft=reactive({title:'',prompt:'',modelId:'',dueAt:'',intervalMinutes:0})
-const taskStatus={RUNNING:'运行中',SUCCEEDED:'已完成',FAILED:'失败',INTERRUPTED:'中断',CANCELLED:'已取消'}
+const tasks=ref([]),taskRuns=ref([]),taskModal=ref(false),taskDraft=reactive({title:'',prompt:'',modelId:'',dueAt:'',intervalMinutes:0,responseFormat:'TEXT',expectedText:''})
+const resultFormats=[{label:'普通文本',value:'TEXT'},{label:'JSON 对象或数组',value:'JSON'}]
+const taskSaving=ref(false),taskActionPending=ref(''),taskLoadError=ref(''),taskLoading=ref(true)
+const reviewItem=ref(null),reviewLoading=ref(false),reviewSaving=ref(false),reviewError=ref('')
+const reviewDraft=ref(''),reviewToken=ref(''),reviewNote=ref(''),reviewConfirmed=ref(false)
+let taskLoadSequence=0,reviewSequence=0
+const taskStatus={RUNNING:'生成中',REVIEW_REQUIRED:'草稿待验收',FAILED:'执行失败',INTERRUPTED:'执行中断',CANCELLED:'已取消'}
+function acceptedRun(run){return run.status==='SUCCEEDED'&&['HUMAN_ACCEPTED','EXACT_MATCH'].includes(run.verification)&&!!run.artifact_id}
+function legacyRun(run){return run.status==='SUCCEEDED'&&!acceptedRun(run)}
+function runLabel(run){
+ if(acceptedRun(run))return run.verification==='EXACT_MATCH'?'文本验收通过':'人工已验收'
+ if(legacyRun(run))return '旧版记录 · 未验收'
+ return taskStatus[run.status]||'未确认状态'
+}
+function closeReview(){if(reviewSaving.value)return;reviewSequence++;reviewItem.value=null;reviewToken.value='';reviewDraft.value='';reviewNote.value='';reviewConfirmed.value=false}
+async function openReview(item){
+ if(reviewSaving.value)return
+ const sequence=++reviewSequence
+ reviewItem.value=item;reviewToken.value='';reviewDraft.value='';reviewError.value='';reviewNote.value='';reviewConfirmed.value=false;reviewLoading.value=true
+ try{
+  const data=await api('/api/v1/tasks/runs/'+encodeURIComponent(item.id)+'/review')
+  if(sequence!==reviewSequence)return
+  if(typeof data.draftText!=='string'||!data.draftText.trim()||typeof data.reviewToken!=='string'||!data.reviewToken)throw new Error('没有可验收的草稿，请重新获取。')
+  reviewDraft.value=data.draftText;reviewToken.value=data.reviewToken
+ }catch(e){if(sequence===reviewSequence)reviewError.value=e.message}
+ finally{if(sequence===reviewSequence)reviewLoading.value=false}
+}
+async function acceptReview(){
+ if(reviewSaving.value||!reviewItem.value||!reviewToken.value||!reviewConfirmed.value||!reviewNote.value.trim())return
+ const item=reviewItem.value
+ reviewSaving.value=true;reviewError.value=''
+ try{
+  const result=await api('/api/v1/tasks/runs/'+encodeURIComponent(item.id)+'/accept',{
+   method:'POST',headers:{'X-AIBOT-Review-Token':reviewToken.value},
+   body:JSON.stringify({confirmed:true,note:reviewNote.value.trim()})
+  })
+  if(result?.success!==true||!result.artifactId)throw new Error('未收到验收确认。请刷新执行记录核对，勿重复提交。')
+  reviewSaving.value=false;closeReview();await loadTasks(true);await loadLibrary()
+  notify('已验收，产物已写入资料库')
+ }catch(e){
+  reviewError.value=e.message
+  if([403,409].includes(e.status)){reviewToken.value='';await loadTasks(true)}
+ }finally{reviewSaving.value=false}
+}
 function dateLabel(value){return value?new Date(Number(value)).toLocaleString('zh-CN'):'—'}
 let taskRunSnapshotReady=false
 let taskRunStatuses=new Map()
@@ -91,25 +133,44 @@ async function sendDesktopNotification(title,body,kind='task'){
  try{await window.aibotDesktop.showNotification({title,body})}catch(error){console.warn('系统通知发送失败',error)}
 }
 async function loadTasks(silent=false){
+ const sequence=++taskLoadSequence
+ if(!silent)taskLoading.value=true
  try{
   const [taskData,runData]=await Promise.all([api('/api/v1/tasks'),api('/api/v1/tasks/runs')])
-  tasks.value=taskData
+  if(sequence!==taskLoadSequence)return
+  taskLoadError.value='';tasks.value=taskData
   if(taskRunSnapshotReady){
    for(const run of runData){
     const previous=taskRunStatuses.get(run.id)
-    if(!previous||previous===run.status)continue
-    if(run.status==='SUCCEEDED')sendDesktopNotification('任务已完成','有一个后台任务已完成。打开任务中心查看结果。')
+    if(previous===run.status)continue
+    if(acceptedRun(run))sendDesktopNotification('任务验收通过','打开任务中心查看已验收产物。')
+    else if(run.status==='REVIEW_REQUIRED')sendDesktopNotification('任务草稿待验收','草稿已生成，尚未入资料库。请到任务中心核对。')
     else if(['FAILED','INTERRUPTED'].includes(run.status))sendDesktopNotification('任务执行异常','有一个后台任务失败或中断。打开任务中心查看详情。','error')
    }
   }
   taskRuns.value=runData
   taskRunStatuses=new Map(runData.map(run=>[run.id,run.status]))
   taskRunSnapshotReady=true
- }catch(e){if(!silent)notify(e.message)}
+ }catch(e){if(sequence===taskLoadSequence){taskLoadError.value=e.message;if(!silent)notify('加载任务失败：'+e.message)}}
+ finally{if(sequence===taskLoadSequence)taskLoading.value=false}
 }
-function newTask(prompt=''){Object.assign(taskDraft,{title:prompt.slice(0,30),prompt,modelId:chosenModelId.value||enabledModels.value[0]?.id||'',dueAt:'',intervalMinutes:0});taskModal.value=true}
-async function saveTask(){if(!taskDraft.modelId){notify('请选择执行模型');return}try{await api('/api/v1/tasks',{method:'POST',body:JSON.stringify({...taskDraft,dueAt:taskDraft.dueAt?new Date(taskDraft.dueAt).getTime():null})});taskModal.value=false;go('tasks');await loadTasks();notify('任务已加入调度队列')}catch(e){notify(e.message)}}
-async function taskAction(path){try{await api('/api/v1/tasks/'+path,{method:'POST',body:'{}'});await loadTasks()}catch(e){notify(e.message)}}
+function newTask(prompt=''){Object.assign(taskDraft,{title:prompt.slice(0,30),prompt,modelId:chosenModelId.value||enabledModels.value[0]?.id||'',dueAt:'',intervalMinutes:0,responseFormat:'TEXT',expectedText:''});taskModal.value=true}
+async function saveTask(){
+ if(taskSaving.value)return
+ if(!taskDraft.modelId){notify('请选择执行模型');return}
+ taskSaving.value=true
+ try{
+  await api('/api/v1/tasks',{method:'POST',body:JSON.stringify({...taskDraft,expectedText:taskDraft.expectedText.trim()||null,dueAt:taskDraft.dueAt?new Date(taskDraft.dueAt).getTime():null})})
+  taskModal.value=false;go('tasks');notify('任务已加入调度队列')
+ }catch(e){notify('创建任务失败：'+e.message)}finally{taskSaving.value=false}
+}
+async function taskAction(path,success){
+ if(taskActionPending.value)return
+ taskActionPending.value=path
+ try{await api('/api/v1/tasks/'+path,{method:'POST',body:'{}'});notify(success);await loadTasks(true)}
+ catch(e){notify('任务操作未完成：'+e.message);await loadTasks(true)}
+ finally{taskActionPending.value=''}
+}
 
 const featuredSkills=ref([]),installingSkill=ref('')
 async function loadFeatured(){try{featuredSkills.value=await api('/api/v1/marketplace/skills/featured')}catch(e){marketError.value=e.message}}
@@ -135,6 +196,24 @@ const selectedModelHealth=computed(()=>selectedModel.value?modelHealthLabel(sele
 const selectedModelHealthClass=computed(()=>({AVAILABLE:'healthy',INSUFFICIENT_BALANCE:'unhealthy',INVALID_KEY:'unhealthy',RATE_LIMITED:'warning',UNAVAILABLE:'warning',ERROR:'unhealthy'}[selectedModel.value?.healthStatus]||'unknown'))
 function openModelSettings(){go('settings');settingsTab.value='models';toast.value=''}
 const libraryItems=ref([]),libraryFilter=ref('all'),librarySearch=ref(''),fileInput=ref(null),uploadOrigin=ref('input'),previewItem=ref(null)
+const previewKind=computed(()=>previewItem.value?.previewKind||(['image','video'].includes(previewItem.value?.fileType)?previewItem.value.fileType:null))
+const previewText=ref(''),previewLoading=ref(false),previewError=ref('')
+let previewAbort=null
+function closePreview(){previewAbort?.abort();previewAbort=null;previewItem.value=null;previewError.value='';previewText.value='';previewLoading.value=false}
+async function openPreview(item){
+ closePreview();previewItem.value=item
+ if(previewKind.value!=='text')return
+ const controller=new AbortController()
+ previewAbort=controller;previewLoading.value=true
+ try{
+  const response=await fetch('/api/v1/library/'+encodeURIComponent(item.id)+'/preview',{signal:controller.signal,headers:{Accept:'text/plain'}})
+  if(!response.ok||!response.headers.get('content-type')?.toLowerCase().startsWith('text/plain'))throw new Error('暂时无法读取文本预览，可下载原文件。')
+  const value=await response.text()
+  if(previewAbort===controller)previewText.value=value
+ }catch(e){if(previewAbort===controller&&e.name!=='AbortError')previewError.value=e.message}
+ finally{if(previewAbort===controller)previewLoading.value=false}
+}
+
 const recentFiles=computed(()=>libraryItems.value.slice(0,6))
 const attachedFiles=computed(()=>libraryItems.value.filter(x=>attachedIds.value.includes(x.id)))
 const filteredLibrary=computed(()=>libraryItems.value.filter(x=>(!librarySearch.value||x.name.toLowerCase().includes(librarySearch.value.toLowerCase()))&&(libraryFilter.value==='all'||libraryFilter.value===x.origin||libraryFilter.value===x.fileType)))
@@ -185,7 +264,7 @@ const selectedSkillIds=ref([]),selectedExpertIds=ref([]),mcpResults=ref({}),mcpB
 const marketItems=computed(()=>extensions.value.filter(x=>x.kind===marketTab.value&&(x.name+x.description).toLowerCase().includes(marketSearch.value.toLowerCase())))
 const selectedCapabilities=computed(()=>[...extensions.value.filter(x=>selectedSkillIds.value.includes(x.id)),...extensions.value.filter(x=>selectedExpertIds.value.includes(x.id))])
 function notify(message){toast.value=message;clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.value='',3200)}
-async function api(path,options={}){const response=await fetch(path,{...options,headers:{...(options.body instanceof FormData?{}:{'Content-Type':'application/json'}),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||data.detail||('请求失败（'+response.status+'）'));return data}
+async function api(path,options={}){const response=await fetch(path,{...options,headers:{...(options.body instanceof FormData?{}:{'Content-Type':'application/json'}),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw Object.assign(new Error(data.message||data.detail||('请求失败（'+response.status+'）')),{status:response.status});return data}
 function go(page){if(page==='chat')workMode.value='chat';if(page!=='chat')mobileHistoryOpen.value=false;if(page!==activePage.value)cancelSpeech();activePage.value=page;if(page==='tasks')loadTasks();if(page==='library')loadLibrary();if(page==='tools'&&marketScope.value==='online')marketError.value=''}
 async function ensureAssistantProfile(modelData,agentData){
  const model=modelData.find(x=>x.enabled)||modelData[0]
@@ -206,15 +285,66 @@ async function sendMessage(){
  const text=chatInput.value.trim();if(!text||chatLoading.value||speechActive.value)return
  if(!selectedAgent.value){await loadAll();if(!selectedAgent.value){go('settings');notify('请先配置模型');return}}
  if(!selectedAgent.value.modelProfileId){go('settings');notify('请先在设置中配置模型');return}
- chatInput.value='';messages.value.push({role:'user',content:text});const assistant=reactive({role:'assistant',content:''});messages.value.push(assistant);chatLoading.value=true;abortChat=new AbortController();await scrollChat()
+ chatInput.value='';messages.value.push({role:'user',content:text})
+ const assistant=reactive({role:'assistant',content:'',state:'streaming',statusMessage:''})
+ messages.value.push(assistant);chatLoading.value=true;abortChat=new AbortController();await scrollChat()
+ let reader=null
  try{
   const response=await fetch('/api/v1/chat/stream',{method:'POST',signal:abortChat.signal,headers:{'Content-Type':'application/json','Accept':'text/event-stream'},body:JSON.stringify({agentId:selectedAgent.value.id,conversationId:conversationId.value,message:text,skillIds:selectedSkillIds.value,expertIds:selectedExpertIds.value,modelId:chosenModelId.value,attachmentIds:attachedIds.value,mode:workMode.value,deepThinking:deepThinking.value,connectorContexts:releasedResults.value.map(({label,text})=>({label,text}))})})
-  if(!response.ok){const e=await response.json().catch(()=>({}));throw new Error(e.message||('请求失败（'+response.status+'）'))}
-  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer=''
-  const handleBlock=block=>{let eventName='message';const lines=[];block.split(/\r?\n/).forEach(line=>{if(line.startsWith('event:'))eventName=line.slice(6).trim();if(line.startsWith('data:'))lines.push(line.slice(5).trimStart())});const data=lines.join('\n');if(!data)return;if(eventName==='meta')conversationId.value=JSON.parse(data).conversationId;else if(eventName==='delta'){assistant.content+=data;scrollChat()}else if(eventName==='computer_approval'){computerApproval.value=JSON.parse(data)}else if(eventName==='computer_action'){const action=JSON.parse(data);if(action.status==='blocked')notify(action.message||'电脑操作被阻止')}else if(eventName==='error')throw new Error(JSON.parse(data).message||'模型调用失败');else if(eventName==='done'){const result=JSON.parse(data);conversationId.value=result.conversationId;if(!assistant.content&&result.message)assistant.content=result.message}}
-  while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let boundary;while((boundary=buffer.indexOf('\n\n'))>=0){const block=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);handleBlock(block)}}
-  if(buffer.trim())handleBlock(buffer);releasedResults.value=[];if(!assistant.content)assistant.content='模型没有返回文本内容。';await loadConversations()
- }catch(e){if(e.name==='AbortError'){assistant.content+='\n[已停止接收]'}else{assistant.content=assistant.content||('请求失败：'+e.message);notify(e.message)}}finally{abortChat=null;chatLoading.value=false;try{models.value=await api('/api/v1/models')}catch{};await scrollChat()}
+  if(!response.ok){const e=await response.json().catch(()=>({}));throw new Error(e.message||e.detail||('请求失败（'+response.status+'）'))}
+  if(!response.body||!response.headers.get('content-type')?.toLowerCase().includes('text/event-stream'))throw new Error('服务器没有返回有效的对话流。')
+  reader=response.body.getReader()
+  const decoder=new TextDecoder()
+  let buffer='',completed=false
+  const handleBlock=block=>{
+   let eventName='message';const lines=[]
+   for(const line of block.split(/\r?\n/)){
+    if(line.startsWith('event:'))eventName=line.slice(6).trim()
+    if(line.startsWith('data:'))lines.push(line.slice(5).replace(/^ /,''))
+   }
+   if(!lines.length)return
+   const data=lines.join('\n')
+   if(eventName==='meta')conversationId.value=JSON.parse(data).conversationId||conversationId.value
+   else if(eventName==='delta'){assistant.content+=data;scrollChat()}
+   else if(eventName==='computer_approval')computerApproval.value=JSON.parse(data)
+   else if(eventName==='computer_action'){
+    const action=JSON.parse(data)
+    if(action.status==='blocked')notify(action.message||'电脑操作被阻止')
+   }else if(eventName==='error')throw new Error(JSON.parse(data).message||'模型调用失败')
+   else if(eventName==='done'){
+    const result=JSON.parse(data)
+    conversationId.value=result.conversationId||conversationId.value
+    if(typeof result.message==='string'&&result.message.trim())assistant.content=result.message
+    if(!assistant.content.trim())throw new Error('模型没有返回有效的文本。')
+    completed=true
+   }
+  }
+  const drain=()=>{
+   let boundary
+   while(!completed&&(boundary=/\r?\n\r?\n/.exec(buffer))){
+    const block=buffer.slice(0,boundary.index);buffer=buffer.slice(boundary.index+boundary[0].length)
+    handleBlock(block)
+   }
+  }
+  while(!completed){
+   const {value,done}=await reader.read()
+   if(done){buffer+=decoder.decode();drain();break}
+   buffer+=decoder.decode(value,{stream:true});drain()
+  }
+  if(!completed)throw new Error('连接结束，但没有收到回答完成确认。')
+  assistant.state='complete';releasedResults.value=[]
+  loadConversations().catch(()=>notify('回答已收到，但对话列表暂未刷新。'))
+ }catch(e){
+  assistant.state=e.name==='AbortError'?'stopped':'error'
+  assistant.statusMessage=e.name==='AbortError'?'已停止接收；这不表示后台请求已经取消。':e.message
+  if(e.name!=='AbortError')notify(e.message)
+ }finally{
+  computerApproval.value=null
+  if(reader)reader.cancel().catch(()=>{})
+  abortChat=null;chatLoading.value=false
+  try{models.value=await api('/api/v1/models')}catch{}
+  await scrollChat()
+ }
 }
 async function loadConversations(){conversations.value=await api('/api/v1/conversations?limit=50')}
 function formatTime(value){if(!value)return '刚刚';const d=new Date(value.replace(' ','T')+(value.includes('Z')?'':'Z'));return Number.isNaN(d.getTime())?value:d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}
@@ -224,7 +354,7 @@ function fileOrigin(item){return item.origin==='output'?'AI 交付':'上传资�
 async function loadLibrary(){try{libraryItems.value=await api('/api/v1/library')}catch(e){notify(e.message)}}
 function chooseUpload(origin){uploadOrigin.value=origin;fileInput.value?.click()}
 async function uploadFiles(event){const files=Array.from(event.target.files||[]);if(!files.length)return;let uploaded=0;for(const file of files){try{const body=new FormData();body.append('file',file);body.append('origin',uploadOrigin.value);const response=await fetch('/api/v1/library',{method:'POST',body});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.message||'上传失败');uploaded++}catch(e){notify(file.name+'：'+e.message)}}event.target.value='';await loadLibrary();notify('成功上传 '+uploaded+' / '+files.length+' 个文件')}
-async function deleteFile(item){if(!confirm('确定从资料库删除「'+item.name+'」？'))return;try{await api('/api/v1/library/'+item.id,{method:'DELETE'});await loadLibrary();if(previewItem.value?.id===item.id)previewItem.value=null}catch(e){notify(e.message)}}
+async function deleteFile(item){if(!confirm('确定从资料库删除「'+item.name+'」？'))return;try{await api('/api/v1/library/'+item.id,{method:'DELETE'});await loadLibrary();if(previewItem.value?.id===item.id)closePreview()}catch(e){notify(e.message)}}
 function downloadFile(item){window.location.assign(item.downloadUrl)}
 async function loadMemories(){try{memories.value=await api('/api/v1/memories')}catch(e){notify(e.message)}}
 function createMemory(){editingMemoryId.value=null;Object.assign(memoryDraft,{title:'',content:'',category:'个人偏好'});memoryModal.value=true}
@@ -352,7 +482,7 @@ onMounted(()=>{
  if(desktopApi?.getWindowState)desktopApi.getWindowState().then(handleWindowState).catch(error=>console.warn('读取窗口状态失败',error))
  unsubscribeWindowState=desktopApi?.onWindowStateChange?.(handleWindowState)||null
 })
-onBeforeUnmount(()=>{cancelSpeech();unsubscribeWindowState?.();window.removeEventListener('aibot:navigate',handleTrayNavigation)})
+onBeforeUnmount(()=>{cancelSpeech();closePreview();stopChat();unsubscribeWindowState?.();window.removeEventListener('aibot:navigate',handleTrayNavigation)})
 </script>
 <template>
 <div class="window-frame" :class="{'is-maximized':windowMaximized}">
@@ -436,7 +566,7 @@ onBeforeUnmount(()=>{cancelSpeech();unsubscribeWindowState?.();window.removeEven
       <button v-for="item in recommendations" :key="item.name" class="quick-start-item" @click="setPrompt(item.prompt)"><component :is="item.icon" :size="16"/><span>{{item.name}}</span></button>
      </div>
      <div class="unified-composer">
-      <div v-if="workMode==='work'" class="mode-note">后台任务 · 生成的文本将保存到资料库。<button class="text-button" @click="chooseMode('chat')">切回对话</button></div>
+      <div v-if="workMode==='work'" class="mode-note">后台任务 · 生成草稿后需验收，通过后才写入资料库。<button class="text-button" @click="chooseMode('chat')">切回对话</button></div>
       <div v-if="selectedCapabilities.length||attachedFiles.length||releasedResults.length" class="active-capabilities">
        <button v-for="item in selectedCapabilities" :key="item.id" @click="toggleCapability(item)">{{item.name}} <X :size="13"/></button>
        <button v-for="item in attachedFiles" :key="item.id" @click="toggleAttachment(item)">{{item.name}} <X :size="13"/></button>
@@ -451,7 +581,7 @@ onBeforeUnmount(()=>{cancelSpeech();unsubscribeWindowState?.();window.removeEven
        </div>
        <div class="unified-submit">
         <AppSelect v-model="chosenModelId" :options="composerModelOptions" aria-label="选择模型" size="sm"/>
-        <button class="toolbar-button voice-control" :class="{listening:speechActive}" :aria-label="speechActive?'停止语音识别':'语音识别'" :aria-pressed="speechActive" :title="speechActive?'停止语音识别':'浏览器语音服务可能处理音频；转成文字后不会自动发送'" @click="toggleSpeech"><MicOff v-if="speechActive" :size="17"/><Mic v-else :size="17"/></button>
+        <button class="toolbar-button voice-control" :class="{listening:speechActive}" :aria-label="speechActive?'停止语音识别':'语音识别'" :aria-pressed="speechActive" :title="speechActive?'停止语音识别':SpeechRecognition?'浏览器语音服务可能处理音频；转成文字后不会自动发送':'当前环境不支持语音识别'+voiceFallback" @click="toggleSpeech"><MicOff v-if="speechActive" :size="17"/><Mic v-else :size="17"/></button>
         <button v-if="chatLoading" class="send-button" aria-label="停止接收" title="停止接收" @click="stopChat"><Square :size="16"/></button>
         <button v-else class="send-button" aria-label="发送" title="发送" :disabled="!chatInput.trim()||speechActive" @click="startChat"><Send :size="17"/></button>
        </div>
@@ -462,7 +592,7 @@ onBeforeUnmount(()=>{cancelSpeech();unsubscribeWindowState?.();window.removeEven
    <section v-else-if="activePage==='chat'" class="chat-layout" :class="{'mobile-history':mobileHistoryOpen}">
     <aside class="conversation-sidebar"><div class="conversation-sidebar-head"><strong>对话记录</strong></div><button class="new-conversation" @click="newConversation();mobileHistoryOpen=false"><Plus :size="16"/> 新建对话</button><div class="conversation-list"><button v-for="item in conversations" :key="item.id" class="conversation-row" :class="{selected:conversationId===item.id}" @click="loadConversation(item)"><MessageSquare :size="16"/><span>{{item.title}}</span></button><div v-if="!conversations.length" class="empty-inline">暂无对话</div></div></aside>
     <div class="chat-main">
-     <div ref="chatScroll" class="chat-messages"><div v-if="!messages.length" class="chat-empty"><h2>开始新的对话</h2><p>从输入框的「＋」选择专家、技能或连接器。</p></div><div v-for="(message,index) in messages" :key="index" class="message-row" :class="message.role"><div class="message-role">{{message.role==='user'?'你':'AIBOT'}}</div><div class="message-content">{{message.content}}<span v-if="message.role==='assistant'&&chatLoading&&index===messages.length-1" class="typing-cursor"></span></div></div><div v-if="chatLoading&&messages[messages.length-1]?.role!=='assistant'" class="thinking-line"><LoaderCircle class="spin" :size="17"/> 正在生成回答</div></div>
+     <div ref="chatScroll" class="chat-messages"><div v-if="!messages.length" class="chat-empty"><h2>开始新的对话</h2><p>从输入框的「＋」选择专家、技能或连接器。</p></div><div v-for="(message,index) in messages" :key="index" class="message-row" :class="message.role"><div class="message-role">{{message.role==='user'?'你':'AIBOT'}}</div><div v-if="message.state==='error'||message.state==='stopped'" class="message-terminal" :class="message.state" :role="message.state==='error'?'alert':'status'"><strong>{{message.state==='error'?'回答未完成':'接收已停止'}}</strong><span>{{message.statusMessage}}</span><span v-if="message.content">下方仅为已接收的片段，不是完整回答。</span></div><div v-if="message.content||message.state==='streaming'" class="message-content">{{message.content}}<span v-if="message.state==='streaming'" class="typing-cursor"></span></div></div><div v-if="chatLoading&&messages[messages.length-1]?.role!=='assistant'" class="thinking-line"><LoaderCircle class="spin" :size="17"/> 正在生成回答</div></div>
      <div class="chat-composer-wrap"><div class="chat-composer unified-composer"><div v-if="selectedCapabilities.length||attachedFiles.length||releasedResults.length" class="active-capabilities">
        <button v-for="item in selectedCapabilities" :key="item.id" @click="toggleCapability(item)">{{item.name}} <X :size="13"/></button>
        <button v-for="item in attachedFiles" :key="item.id" @click="toggleAttachment(item)">{{item.name}} <X :size="13"/></button>
@@ -475,17 +605,43 @@ onBeforeUnmount(()=>{cancelSpeech();unsubscribeWindowState?.();window.removeEven
        </div>
        <div class="unified-submit">
         <AppSelect v-model="chosenModelId" :options="composerModelOptions" aria-label="选择模型" size="sm"/>
-        <button class="toolbar-button voice-control" :class="{listening:speechActive}" :aria-label="speechActive?'停止语音识别':'语音识别'" :aria-pressed="speechActive" :title="speechActive?'停止语音识别':'浏览器语音服务可能处理音频；转成文字后不会自动发送'" @click="toggleSpeech"><MicOff v-if="speechActive" :size="17"/><Mic v-else :size="17"/></button>
+        <button class="toolbar-button voice-control" :class="{listening:speechActive}" :aria-label="speechActive?'停止语音识别':'语音识别'" :aria-pressed="speechActive" :title="speechActive?'停止语音识别':SpeechRecognition?'浏览器语音服务可能处理音频；转成文字后不会自动发送':'当前环境不支持语音识别'+voiceFallback" @click="toggleSpeech"><MicOff v-if="speechActive" :size="17"/><Mic v-else :size="17"/></button>
         <button v-if="chatLoading" class="send-button" aria-label="停止接收" title="停止接收" @click="stopChat"><Square :size="16"/></button>
         <button v-else class="send-button" aria-label="发送" title="发送" :disabled="!chatInput.trim()||speechActive" @click="sendMessage"><Send :size="17"/></button>
        </div>
       </div></div></div>
     </div>
    </section>
-   <section v-else-if="activePage==='tasks'" class="page-section"><div class="page-heading"><div><h2>任务执行与定时任务</h2><p>本机应用运行期间自动调度，任务结果写入资料库。</p></div><button class="primary-button" @click="newTask()"><Plus :size="19"/> 新建任务</button></div><div class="content-panel"><div class="panel-heading"><h3>我的任务</h3><button class="text-button" @click="loadTasks">刷新</button></div><div v-for="t in tasks" :key="t.id" class="task-line"><div><strong>{{t.title}}</strong><p>{{t.interval_minutes?'每 '+t.interval_minutes+' 分钟':'单次任务'}} · {{t.enabled?'下次 '+dateLabel(t.next_run):'已停止调度'}}</p></div><button class="secondary-button" @click="taskAction(t.id+'/run')">立即运行</button><button v-if="t.enabled" class="secondary-button" @click="taskAction(t.id+'/disable')">暂停调度</button></div><div v-if="!tasks.length" class="empty-inline">暂无任务</div></div><div class="content-panel task-history"><h3>执行记录</h3><div v-for="r in taskRuns" :key="r.id" class="task-line"><div><strong>{{r.title}} · {{taskStatus[r.status]||r.status}}</strong><p>{{dateLabel(r.created_at)}} {{r.error}}</p></div><a v-if="r.artifact_id" :href="'/api/v1/library/'+r.artifact_id+'/download'" download class="secondary-button">下载产物</a><button v-if="r.status==='RUNNING'" class="secondary-button" @click="taskAction('runs/'+r.id+'/cancel')">取消结果</button></div><div v-if="!taskRuns.length" class="empty-inline">暂无执行记录</div></div><p class="library-footnote">关机或退出程序期间不会执行；恢复后补跑到期任务一次。当前仅支持模型文本产物，不会自动发邮件、联网搜索或执行第三方脚本。</p></section><section v-else-if="activePage==='library'" class="page-section">
+   <section v-else-if="activePage==='tasks'" class="page-section">
+    <div class="page-heading"><div><h2>任务执行与定时任务</h2><p>生成的是草稿，验收通过后才写入资料库。</p></div><button class="primary-button" @click="newTask()"><Plus :size="19"/> 新建任务</button></div>
+    <div v-if="taskLoadError" class="task-load-error" role="alert">当前无法刷新任务：{{taskLoadError}} <button class="text-button" @click="loadTasks()">重试</button></div>
+    <div class="content-panel">
+     <div class="panel-heading"><h3>我的任务</h3><button class="text-button" :disabled="taskLoading" @click="loadTasks()">{{taskLoading?'正在刷新…':'刷新'}}</button></div>
+     <div v-for="t in tasks" :key="t.id" class="task-line">
+      <div><strong>{{t.title}}</strong><p>{{t.interval_minutes?'每 '+t.interval_minutes+' 分钟':'单次任务'}} · {{t.enabled?'下次 '+dateLabel(t.next_run):'已停止调度'}}<span v-if="t.response_format==='JSON'"> · JSON</span></p></div>
+      <button class="secondary-button" :disabled="!!taskActionPending" @click="taskAction(t.id+'/run','已请求立即执行，请查看执行记录')">立即运行</button>
+      <button v-if="t.enabled" class="secondary-button" :disabled="!!taskActionPending" @click="taskAction(t.id+'/disable','已暂停后续调度')">暂停调度</button>
+      <button v-else-if="t.interval_minutes>0" class="secondary-button" :disabled="!!taskActionPending" @click="taskAction(t.id+'/enable','已恢复后续调度')">恢复调度</button>
+     </div>
+     <div v-if="!tasks.length&&!taskLoadError" class="empty-inline">{{taskLoading?'正在加载任务…':'暂无任务'}}</div>
+    </div>
+    <div class="content-panel task-history">
+     <h3>执行记录</h3>
+     <div v-for="r in taskRuns" :key="r.id" class="task-line">
+      <div><strong>{{r.title}} · {{runLabel(r)}}</strong><p>{{dateLabel(r.created_at)}}<span v-if="r.error"> · {{r.error}}</span></p><p v-if="r.status==='REVIEW_REQUIRED'">未写入资料库。</p></div>
+      <button v-if="r.status==='REVIEW_REQUIRED'" class="primary-button" @click="openReview(r)">查看并验收</button>
+      <a v-if="acceptedRun(r)" :href="'/api/v1/library/'+encodeURIComponent(r.artifact_id)+'/download'" download class="secondary-button">下载产物</a>
+      <a v-else-if="legacyRun(r)&&r.artifact_id" :href="'/api/v1/library/'+encodeURIComponent(r.artifact_id)+'/download'" download class="secondary-button">下载旧文件</a>
+      <button v-if="r.status==='RUNNING'" class="secondary-button" :disabled="!!taskActionPending" @click="taskAction('runs/'+r.id+'/cancel','已取消保存本次结果')">取消结果</button>
+     </div>
+     <div v-if="!taskRuns.length&&!taskLoadError" class="empty-inline">{{taskLoading?'正在加载执行记录…':'暂无执行记录'}}</div>
+    </div>
+    <p class="library-footnote">关机或退出期间不执行。后台任务只生成文本，不会发邮件、联网搜索、操作电脑或执行第三方脚本。</p>
+   </section>
+   <section v-else-if="activePage==='library'" class="page-section">
     <div class="page-heading"><div><h2>资料库</h2><p>上传资料和 AIBOT 交付文件集中保存在本机。</p></div><div class="heading-actions"><button class="secondary-button" @click="chooseUpload('output')"><ArrowDownToLine :size="17"/> 添加交付文件</button><button class="primary-button" @click="chooseUpload('input')"><Upload :size="17"/> 上传资料</button></div></div>
     <div class="library-toolbar"><div class="filter-tabs"><button v-for="tab in [{id:'all',name:'全部'},{id:'input',name:'上传资料'},{id:'output',name:'交付文件'},{id:'image',name:'图片'},{id:'video',name:'视频'}]" :key="tab.id" :class="{active:libraryFilter===tab.id}" @click="libraryFilter=tab.id">{{tab.name}}</button></div><div class="search-box"><Search :size="17"/><input v-model="librarySearch" placeholder="搜索文件名称"/></div></div>
-    <div class="library-list"><div class="library-list-head"><span>文件名称</span><span>来源</span><span>文件大小</span><span>添加时间</span><span>操作</span></div><div v-for="item in filteredLibrary" :key="item.id" class="library-row"><div class="library-file"><div class="file-type-icon"><component :is="fileIcon(item)" :size="21"/></div><div><strong>{{item.name}}</strong><small>{{item.mimeType}}</small></div></div><span>{{fileOrigin(item)}}</span><span>{{formatSize(item.size)}}</span><span>{{formatTime(item.createdAt)}}</span><div class="row-actions"><button v-if="item.previewUrl" class="icon-button" title="预览" @click="previewItem=item"><Eye :size="17"/></button><button class="icon-button" title="下载" @click="downloadFile(item)"><Download :size="17"/></button><button class="icon-button danger" title="删除" @click="deleteFile(item)"><Trash2 :size="17"/></button></div></div><div v-if="!filteredLibrary.length" class="empty-state"><FolderOpen :size="34"/><h3>资料库还是空的</h3><p>上传文档、图片或视频，之后可以在这里查找和管理。</p><button class="primary-button" @click="chooseUpload('input')"><Upload :size="17"/> 上传第一份资料</button></div></div>
+    <div class="library-list"><div class="library-list-head"><span>文件名称</span><span>来源</span><span>文件大小</span><span>添加时间</span><span>操作</span></div><div v-for="item in filteredLibrary" :key="item.id" class="library-row"><div class="library-file"><div class="file-type-icon"><component :is="fileIcon(item)" :size="21"/></div><div><strong>{{item.name}}</strong><small>{{item.mimeType}}</small></div></div><span>{{fileOrigin(item)}}</span><span>{{formatSize(item.size)}}</span><span>{{formatTime(item.createdAt)}}</span><div class="row-actions"><button v-if="item.previewUrl" class="icon-button" title="预览" @click="openPreview(item)"><Eye :size="17"/></button><button class="icon-button" title="下载" @click="downloadFile(item)"><Download :size="17"/></button><button class="icon-button danger" title="删除" @click="deleteFile(item)"><Trash2 :size="17"/></button></div></div><div v-if="!filteredLibrary.length" class="empty-state"><FolderOpen :size="34"/><h3>资料库还是空的</h3><p>上传文档、图片或视频，之后可以在这里查找和管理。</p><button class="primary-button" @click="chooseUpload('input')"><Upload :size="17"/> 上传第一份资料</button></div></div>
     <p class="library-footnote">当前支持本地保存、图片和视频预览；TXT、Markdown、CSV、JSON、XML、日志等文本文件可参与关键词检索。PDF、Office、OCR 和视频转录解析正在后续接入。</p>
    </section>
    <section v-else-if="activePage==='tools'" class="page-section">
@@ -543,7 +699,7 @@ onBeforeUnmount(()=>{cancelSpeech();unsubscribeWindowState?.();window.removeEven
       <p class="settings-hint">关闭后，任务仍会在任务中心记录结果，只是不再弹出 Windows 桌面通知。</p>
      </div>
      <div class="settings-card"><h4>通知类型</h4>
-      <label class="setting-check"><input v-model="desktopSettings.taskNotifications" type="checkbox" :disabled="!desktopSettings.notificationsEnabled"/>任务成功完成时提醒</label>
+      <label class="setting-check"><input v-model="desktopSettings.taskNotifications" type="checkbox" :disabled="!desktopSettings.notificationsEnabled"/>草稿待验收或验收通过时提醒</label>
       <label class="setting-check"><input v-model="desktopSettings.errorNotifications" type="checkbox" :disabled="!desktopSettings.notificationsEnabled"/>任务失败或中断时提醒</label>
       <p class="settings-hint">仅提醒后台任务状态变化，不发送对话内容或文件内容。</p>
      </div>
@@ -683,8 +839,21 @@ onBeforeUnmount(()=>{cancelSpeech();unsubscribeWindowState?.();window.removeEven
  </aside>
  <div v-if="computerModal" class="modal-backdrop" @click.self="computerModal=false"><div class="modal-card computer-modal"><div class="modal-header"><div><h2>本地电脑权限</h2><p>控制 AIBOT 是否可以读取屏幕和操作鼠标键盘。</p></div><button class="icon-button" @click="computerModal=false"><X :size="19"/></button></div><div class="permission-hero" :class="{enabled:computerSettings.enabled&&computerSettings.available}"><div class="permission-symbol"><Monitor :size="24"/></div><div><strong>{{!computerSettings.available?'电脑控制暂不可用':computerSettings.enabled?'电脑控制已授权':'电脑控制未授权'}}</strong><p>{{!computerSettings.available?'请在已登录的桌面会话中运行 AIBOT 并重新检测。':computerSettings.enabled?'Agent 可以使用下方明确授予的能力。':'默认关闭，开启后才允许 Agent 调用电脑操作工具。'}}</p></div></div><label class="setting-check setting-check-large"><input v-model="computerSettings.enabled" type="checkbox"/> 允许 AIBOT Agent 控制这台电脑</label><div class="settings-card"><h4>允许的能力</h4><label class="setting-check"><input v-model="computerSettings.screenCaptureEnabled" type="checkbox" :disabled="!computerSettings.enabled||!computerSettings.available"/> 读取屏幕截图</label><label class="setting-check"><input v-model="computerSettings.inputControlEnabled" type="checkbox" :disabled="!computerSettings.enabled||!computerSettings.available"/> 鼠标与键盘操作</label><label class="setting-control"><span>操作审批</span><AppSelect v-model="computerSettings.approvalMode" :options="approvalOptions" :disabled="!computerSettings.enabled" aria-label="操作审批"/></label></div><p class="settings-hint">推荐使用“每次操作前询问”。你可以批准单次操作或当前任务剩余操作。</p><div v-if="!computerSettings.available" class="settings-warning" role="alert">{{computerAvailabilityHint}} <button class="secondary-button" @click="loadComputerSettings">重新检测桌面会话</button></div><div class="modal-footer"><button class="secondary-button" @click="computerModal=false">取消</button><button class="primary-button" :disabled="computerPermissionSaving" @click="saveComputerSettings">{{computerPermissionSaving?'保存中…':'保存权限'}}</button></div></div></div>
  <div v-if="computerApproval" class="modal-backdrop approval-backdrop"><div class="modal-card approval-modal"><div class="modal-header"><div><h2>电脑操作需要授权</h2><p>Agent 正在请求执行一项本地电脑操作。</p></div><span class="approval-icon"><ShieldCheck :size="22"/></span></div><div class="approval-detail"><strong>{{computerApproval.title}}</strong><small>操作类型：{{computerApproval.tool}}</small><small>影响范围：当前会话中的本地电脑操作</small><pre>{{JSON.stringify(computerApproval.arguments,null,2)}}</pre></div><p class="settings-hint">只有在确认当前操作符合你的任务目标时才批准。拒绝后 Agent 不会执行该操作。</p><div class="modal-footer approval-actions"><button class="secondary-button" @click="respondComputerApproval('deny')">拒绝</button><button class="secondary-button" @click="respondComputerApproval('allow_once')">仅允许这一次</button><button class="primary-button" @click="respondComputerApproval('allow_task')">允许本任务剩余操作</button></div></div></div>
+ <div v-if="reviewItem" class="modal-backdrop" @click.self="closeReview()" @keydown.esc.stop="closeReview()">
+  <section class="modal-card task-review-dialog" role="dialog" aria-modal="true" aria-labelledby="task-review-title">
+   <div class="modal-header"><div><h2 id="task-review-title">验收任务草稿</h2><p>{{reviewItem.title}} · 尚未入资料库</p></div><button class="icon-button" aria-label="关闭验收" :disabled="reviewSaving" @click="closeReview()"><X :size="19"/></button></div>
+   <p v-if="reviewLoading" role="status">正在读取待验收草稿…</p>
+   <p v-if="reviewError" class="task-load-error" role="alert">{{reviewError}} <button v-if="!reviewToken" class="text-button" @click="openReview(reviewItem)">重新获取草稿</button></p>
+   <form class="modal-form" v-if="reviewDraft" @submit.prevent="acceptReview">
+    <pre class="plain-preview" tabindex="0">{{reviewDraft}}</pre>
+    <label>验收说明<textarea v-model="reviewNote" placeholder="说明你核对了什么，以及为何接受该结果" rows="2" required maxlength="500"/></label>
+    <label class="checkbox-label"><input v-model="reviewConfirmed" type="checkbox" required/> 我已核对草稿并接受其作为产物</label>
+    <div class="modal-footer"><button class="secondary-button" type="button" :disabled="reviewSaving" @click="closeReview()">暂不验收</button><button class="primary-button" type="submit" :disabled="reviewSaving||!reviewToken||!reviewConfirmed||!reviewNote.trim()">{{reviewSaving?'正在验收…':'确认验收并保存'}}</button></div>
+   </form>
+  </section>
+ </div>
  <input ref="fileInput" type="file" multiple hidden @change="uploadFiles"/>
- <div v-if="taskModal" class="modal-backdrop" @click.self="taskModal=false"><div class="modal-card"><div class="modal-header"><h2>新建任务</h2><button class="icon-button" @click="taskModal=false"><X :size="20"/></button></div><form class="modal-form" @submit.prevent="saveTask"><label>任务名称<input v-model="taskDraft.title" required maxlength="120"/></label><label>任务内容<textarea v-model="taskDraft.prompt" required rows="5" maxlength="24000"/></label><label>执行模型<AppSelect v-model="taskDraft.modelId" :options="taskModelOptions" placeholder="请选择模型" aria-label="执行模型" test-id="task-model-select"/></label><label>首次执行时间（留空立即执行）<input type="datetime-local" v-model="taskDraft.dueAt"/></label><label>执行频率<AppSelect v-model="taskDraft.intervalMinutes" :options="taskIntervalOptions" aria-label="执行频率"/></label><div class="modal-footer"><button class="secondary-button" type="button" @click="taskModal=false">取消</button><button class="primary-button" type="submit">创建任务</button></div></form></div></div><div v-if="attachmentPicker" class="modal-backdrop" @click.self="attachmentPicker=false"><div class="modal-card"><div class="modal-header"><h2>选择资料</h2><button class="icon-button" @click="attachmentPicker=false"><X :size="20"/></button></div><button class="secondary-button" @click="chooseUpload('input')"><Upload :size="18"/> 上传资料</button><p>当前仅文本资料可直接参与回答；其他格式仍可保存。</p><label class="picker-row" v-for="item in libraryItems" :key="item.id"><input type="checkbox" :checked="attachedIds.includes(item.id)" @change="toggleAttachment(item)"/>{{item.name}}</label><div class="modal-footer"><button class="primary-button" @click="attachmentPicker=false">完成</button></div></div></div><div v-if="capabilityPicker" class="modal-backdrop" @click.self="closeCapabilities()" @keydown="handleCapabilityKeydown">
+ <div v-if="taskModal" class="modal-backdrop" @click.self="taskModal=false"><div class="modal-card"><div class="modal-header"><h2>新建任务</h2><button class="icon-button" @click="taskModal=false"><X :size="20"/></button></div><form class="modal-form" @submit.prevent="saveTask"><label>任务名称<input v-model="taskDraft.title" required maxlength="120"/></label><label>任务内容<textarea v-model="taskDraft.prompt" required rows="5" maxlength="24000"/></label><label>执行模型<AppSelect v-model="taskDraft.modelId" :options="taskModelOptions" placeholder="请选择模型" aria-label="执行模型" test-id="task-model-select"/></label><label>结果格式<AppSelect v-model="taskDraft.responseFormat" :options="resultFormats" aria-label="结果格式"/></label><label>精确匹配验收文本（选填）<textarea v-model="taskDraft.expectedText" rows="2" maxlength="2000" placeholder="留空则人工验收。填写后仅在返回文本完全匹配时自动验收。"/></label><label>首次执行时间（留空立即执行）<input type="datetime-local" v-model="taskDraft.dueAt"/></label><label>执行频率<AppSelect v-model="taskDraft.intervalMinutes" :options="taskIntervalOptions" aria-label="执行频率"/></label><div class="modal-footer"><button class="secondary-button" type="button" @click="taskModal=false">取消</button><button class="primary-button" type="submit" :disabled="taskSaving">{{taskSaving?'正在创建…':'创建任务'}}</button></div></form></div></div><div v-if="attachmentPicker" class="modal-backdrop" @click.self="attachmentPicker=false"><div class="modal-card"><div class="modal-header"><h2>选择资料</h2><button class="icon-button" @click="attachmentPicker=false"><X :size="20"/></button></div><button class="secondary-button" @click="chooseUpload('input')"><Upload :size="18"/> 上传资料</button><p>当前仅文本资料可直接参与回答；其他格式仍可保存。</p><label class="picker-row" v-for="item in libraryItems" :key="item.id"><input type="checkbox" :checked="attachedIds.includes(item.id)" @change="toggleAttachment(item)"/>{{item.name}}</label><div class="modal-footer"><button class="primary-button" @click="attachmentPicker=false">完成</button></div></div></div><div v-if="capabilityPicker" class="modal-backdrop" @click.self="closeCapabilities()" @keydown="handleCapabilityKeydown">
   <section ref="abilityDialog" class="modal-card ability-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="ability-title">
    <div class="modal-header"><div><h2 id="ability-title">添加能力</h2><p>为当前对话添加已安装的能力。</p></div><button class="icon-button" aria-label="关闭能力选择" @click="closeCapabilities()"><X :size="18"/></button></div>
    <div class="capability-tabs" role="group" aria-label="能力类型">
@@ -718,7 +887,18 @@ onBeforeUnmount(()=>{cancelSpeech();unsubscribeWindowState?.();window.removeEven
   </section>
  </div><div v-if="modelModal" class="modal-backdrop" @click.self="modelModal=false"><div class="modal-card"><div class="modal-header"><div><h2>{{editingModelId?'编辑模型':'添加模型'}}</h2><p>填写厂商提供的 API 信息</p></div><button class="icon-button" @click="modelModal=false"><X :size="19"/></button></div><form class="modal-form" @submit.prevent="saveModel"><label>模型厂商<AppSelect v-model="modelDraft.provider" :options="providerOptions" :disabled="!!editingModelId" searchable placeholder="选择模型服务商" aria-label="模型厂商"/></label><label>API 密钥<input v-model="modelDraft.apiKey" type="password" autocomplete="new-password" :required="!editingModelId&&!['Ollama','LM Studio'].includes(modelDraft.provider)" :placeholder="editingModelId?'留空保留原密钥':'粘贴 API Key'"/></label><label>模型 ID<input v-model="modelDraft.model" list="model-options" required placeholder="例如 gpt-4o-mini"/><datalist id="model-options"><option v-for="item in modelOptions" :key="item" :value="item"/></datalist></label><button type="button" class="secondary-button" :disabled="modelDiscovering" @click="fetchProviderModels">{{modelDiscovering?'正在获取…':'获取可用模型列表'}}</button><button type="button" class="text-button advanced-toggle" @click="showAdvanced=!showAdvanced">{{showAdvanced?'收起高级配置':'高级配置'}}</button><div v-if="showAdvanced" class="advanced-fields"><label>配置名称<input v-model="modelDraft.name" required/></label><label>API 地址<input v-model="modelDraft.baseUrl" required/></label><div class="form-two"><label>温度<input v-model.number="modelDraft.temperature" type="number" min="0" max="2" step="0.1"/></label><label>最大输出 Token<input v-model.number="modelDraft.maxTokens" type="number" min="1" max="131072"/></label></div></div><label class="checkbox-label"><input v-model="modelDraft.enabled" type="checkbox"/> 启用此模型</label><div class="modal-footer"><button type="button" class="secondary-button" @click="modelModal=false">取消</button><button type="submit" class="primary-button"><Check :size="17"/> 保存配置</button></div></form></div></div>
  <div v-if="memoryModal" class="modal-backdrop" @click.self="memoryModal=false"><div class="modal-card"><div class="modal-header"><div><h2>{{editingMemoryId?'编辑记忆':'新增记忆'}}</h2><p>只保存你确认需要长期使用的信息</p></div><button class="icon-button" @click="memoryModal=false"><X :size="19"/></button></div><form class="modal-form" @submit.prevent="saveMemory"><label>标题<input v-model="memoryDraft.title" required maxlength="120"/></label><label>分类<AppSelect v-model="memoryDraft.category" :options="memoryCategoryOptions" aria-label="记忆分类"/></label><label>记忆内容<textarea v-model="memoryDraft.content" rows="6" required maxlength="20000"/></label><div class="modal-footer"><button type="button" class="secondary-button" @click="memoryModal=false">取消</button><button type="submit" class="primary-button">保存记忆</button></div></form></div></div>
- <div v-if="previewItem" class="modal-backdrop" @click.self="previewItem=null"><div class="preview-modal"><div class="modal-header"><div><h2>{{previewItem.name}}</h2><p>{{formatSize(previewItem.size)}} · {{fileOrigin(previewItem)}}</p></div><button class="icon-button" @click="previewItem=null"><X :size="19"/></button></div><img v-if="previewItem.fileType==='image'" :src="previewItem.previewUrl" :alt="previewItem.name"/><video v-else-if="previewItem.fileType==='video'" :src="previewItem.previewUrl" controls/><div v-else class="preview-unavailable">此文件暂不支持在线预览，请下载后打开。</div><div class="modal-footer"><button class="secondary-button" @click="previewItem=null">关闭</button><button class="primary-button" @click="downloadFile(previewItem)"><Download :size="17"/> 下载文件</button></div></div></div>
+ <div v-if="previewItem" class="modal-backdrop" @click.self="closePreview()" @keydown.esc.stop="closePreview()">
+  <div class="preview-modal" role="dialog" aria-modal="true" aria-labelledby="library-preview-title">
+   <div class="modal-header"><div><h2 id="library-preview-title">{{previewItem.name}}</h2><p>{{formatSize(previewItem.size)}} · {{fileOrigin(previewItem)}}</p></div><button class="icon-button" aria-label="关闭预览" @click="closePreview()"><X :size="19"/></button></div>
+   <img v-if="previewKind==='image'&&!previewError" :src="previewItem.previewUrl" :alt="previewItem.name" @error="previewError='图片暂时无法预览，请下载原文件。'"/>
+   <video v-else-if="previewKind==='video'&&!previewError" :src="previewItem.previewUrl" controls @error="previewError='视频暂时无法预览，请下载原文件。'"/>
+   <p v-else-if="previewLoading" role="status">正在读取文本预览…</p>
+   <p v-else-if="previewError" class="preview-unavailable" role="alert">{{previewError}}</p>
+   <template v-else-if="previewKind==='text'&&previewText.trim()"><p class="settings-hint">以下为提取的文本，不保留原排版。</p><pre class="plain-preview" tabindex="0">{{previewText}}</pre></template>
+   <p v-else class="preview-unavailable">没有可显示的预览内容，请下载原文件后打开。</p>
+   <div class="modal-footer"><button class="secondary-button" @click="closePreview()">关闭</button><button class="primary-button" @click="downloadFile(previewItem)"><Download :size="17"/> 下载原文件</button></div>
+  </div>
+ </div>
  <transition name="toast"><div v-if="toast" class="toast-message"><CircleCheck :size="18"/> {{toast}}<button v-if="toast.includes('额度不足')||toast.includes('密钥无效')||toast.includes('切换到其他模型')" class="toast-action" @click="openModelSettings">模型设置</button></div></transition>
 </div>
 </div>

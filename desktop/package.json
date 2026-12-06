@@ -21,12 +21,17 @@
       "main.cjs",
       "preload.cjs",
       "package.json",
-      "window-options.cjs"
+      "window-options.cjs",
+      "langgraph-runtime.cjs"
     ],
     "extraResources": [
       {
         "from": "runtime/jre",
         "to": "jre"
+      },
+      {
+        "from": "runtime/langgraph",
+        "to": "langgraph"
       },
       {
         "from": "backend",

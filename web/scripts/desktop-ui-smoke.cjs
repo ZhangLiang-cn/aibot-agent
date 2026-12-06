@@ -157,7 +157,7 @@ async function main() {
       await page.locator('.settings-nav button').filter({ hasText: '通知与提醒' }).click()
       await page.waitForSelector('.settings-section input[type="checkbox"]', { timeout: 8000 })
       const notificationSettingsVisible = await page.locator('.settings-section').innerText()
-      if (!notificationSettingsVisible.includes('系统通知') || !notificationSettingsVisible.includes('任务成功完成')) {
+      if (!notificationSettingsVisible.includes('系统通知') || !notificationSettingsVisible.includes('草稿待验收')) {
         throw new Error(`notification settings are incomplete at ${suffix}`)
       }
 

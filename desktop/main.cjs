@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, Menu, Tray, nativeImage, shell, screen, ipcMain, Notification } = require('electron')
 const { spawn } = require('node:child_process')
 const { createWindowOptions } = require('./window-options.cjs')
+const { startRuntime, backendRuntimeEnv } = require('./langgraph-runtime.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -13,6 +14,8 @@ let isQuitting = false
 let tray = null
 let windowSaveTimer = null
 let exitDialogOpen = false
+let modelRuntime = null
+let modelRuntimeReason = ''
 
 
 function settingsFile() {
@@ -188,6 +191,7 @@ function startBackend() {
   fs.mkdirSync(logDir, { recursive: true })
   backendLog = fs.createWriteStream(path.join(logDir, 'backend.log'), { flags: 'a' })
   backendLog.on('error', error => console.error('[launcher] Log stream error:', error))
+  if (app.isPackaged) writeBackendLog(modelRuntime ? '[launcher] LangGraph ready\n' : `[launcher] Java compatibility: ${modelRuntimeReason}\n`)
 
   const javaExecutable = app.isPackaged
     ? resourcePath('jre', 'bin', 'java.exe')
@@ -208,7 +212,7 @@ function startBackend() {
   ], {
     windowsHide: true,
     env: {
-      ...process.env,
+      ...(app.isPackaged ? backendRuntimeEnv(process.env, modelRuntime) : process.env),
       AIBOT_DATA_DIR: dataDir,
       SERVER_PORT: String(PORT),
       JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
@@ -312,6 +316,53 @@ function requestQuit() {
   }).catch(() => { exitDialogOpen = false })
 }
 
+function setTrayMenu() {
+  if (!tray) return
+  tray.setToolTip(modelRuntimeReason ? 'AIBOT Agent · 运行时异常或兼容模式' : 'AIBOT Agent')
+  const modeItems = modelRuntimeReason ? [
+    { label: modelRuntimeReason, enabled: false }, { type: 'separator' }
+  ] : []
+  tray.setContextMenu(Menu.buildFromTemplate([
+    ...modeItems,
+    { label: '打开 AIBOT Agent', click: showWindow },
+    { label: '设置', click: openSettingsFromTray },
+    { type: 'separator' },
+    { label: '退出 AIBOT Agent', click: requestQuit }
+  ]))
+}
+
+async function startPackagedRuntime() {
+  if (!app.isPackaged) return
+  if (process.env.AIBOT_DESKTOP_DISABLE_LANGGRAPH === '1') {
+    modelRuntimeReason = '已手动启用 Java 兼容模式'
+    return
+  }
+  const python = resourcePath('langgraph', 'python.exe')
+  const script = resourcePath('langgraph', 'runtime-launcher.py')
+  if (!fs.existsSync(python) || !fs.existsSync(script)) {
+    modelRuntimeReason = '安装包缺少 LangGraph，已启用 Java 兼容模式'
+    return
+  }
+  try {
+    modelRuntime = await startRuntime({ python, script, onExit() {
+      if (isQuitting) return
+      modelRuntimeReason = 'LangGraph 已停止，请重启应用'
+      setTrayMenu()
+      writeBackendLog('[launcher] LangGraph stopped after startup; no automatic retry or fallback\n')
+      dialog.showMessageBox({
+        type: 'warning', title: 'LangGraph 已停止',
+        message: '请退出并重启 AIBOT Agent 后再发起新对话。未自动切换或重试本轮请求。'
+      }).catch(() => {})
+    } })
+  } catch (error) {
+    const reasons = {
+      START_TIMEOUT: '启动超时', START_EXIT: '进程启动时退出',
+      START_HEALTH: '本地健康检查失败', ENOENT: '运行文件不可用', EACCES: '进程无法启动'
+    }
+    modelRuntimeReason = `LangGraph ${reasons[error.code] || '启动失败'}，已启用 Java 兼容模式`
+  }
+}
+
 function createTray() {
   if (tray) return
   const iconPath = appIconPath()
@@ -319,13 +370,7 @@ function createTray() {
     ? nativeImage.createFromPath(iconPath)
     : nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAIUlEQVQ4T2NkYGD4z0AEYBxVSFUBCjAqQ0YwGg0AAE0AAf3f3n0AAAAASUVORK5CYII=')
   tray = new Tray(icon)
-  tray.setToolTip('AIBOT Agent')
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '打开 AIBOT Agent', click: showWindow },
-    { label: '设置', click: openSettingsFromTray },
-    { type: 'separator' },
-    { label: '退出 AIBOT Agent', click: requestQuit }
-  ]))
+  setTrayMenu()
   tray.on('click', showWindow)
   tray.on('double-click', showWindow)
 }
@@ -388,9 +433,19 @@ app.whenReady().then(async () => {
       mainWindow.loadURL('http://127.0.0.1:5173')
       return
     }
+    await startPackagedRuntime()
+    if (isQuitting) return
+    setTrayMenu()
     startBackend()
     await waitForBackend()
     createWindow()
+    if (modelRuntimeReason && !process.env.AIBOT_DESKTOP_DISABLE_LANGGRAPH) {
+      dialog.showMessageBox({
+        type: 'warning', title: 'AIBOT Agent 运行时',
+        message: modelRuntimeReason,
+        detail: '现有会话和配置不会更改。可重新安装完整安装包后重试。'
+      }).catch(() => {})
+    }
   } catch (error) {
     dialog.showErrorBox('AIBOT Agent 启动失败', error.message)
     app.quit()
@@ -406,6 +461,7 @@ app.on('before-quit', () => {
   if (backendProcess && !backendProcess.killed) {
     backendProcess.kill()
   }
+  modelRuntime?.stop()
   backendLog?.end()
 })
 
