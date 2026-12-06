@@ -26,9 +26,13 @@ async function main() {
       assert.equal(stream, true)
       calls++
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
-      const payload = { choices: [{ delta: { content: 'installed chain ' + model } }] }
+      const payload = { choices: [{ index: 0, delta: { content: 'installed chain ' + model }, finish_reason: null }] }
       res.write(`data: ${JSON.stringify(payload)}\n\n`)
-      if (model !== 'truncated') res.write('data: [DONE]\n\n')
+      if (model !== 'truncated') {
+        const finish = { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }
+        res.write(`data: ${JSON.stringify(finish)}\n\n`)
+        res.write('data: [DONE]\n\n')
+      }
       res.end()
     } catch {
       res.destroy()
