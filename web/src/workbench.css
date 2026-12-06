@@ -221,3 +221,9 @@ body[data-density="compact"] .topbar { height: 43px; flex-basis: 43px; }
   .connector-card-head > div { min-width: 0; }
   .model-row .row-actions { flex: 0 0 auto; margin-inline-start: auto; }
 }
+
+.plain-preview { margin:0; max-height:42vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); color:var(--text); font:inherit; }
+.task-load-error,.message-terminal { padding:8px 10px; margin:0 0 8px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); color:var(--text); font-size:.9rem; }
+.message-terminal { display:grid; gap:3px; overflow-wrap:anywhere; }
+.task-load-error,.message-terminal.error { border-inline-start:3px solid var(--danger); }
+.message-terminal.stopped { border-inline-start:3px solid var(--muted); }

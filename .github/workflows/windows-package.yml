@@ -2,7 +2,7 @@ name: AIBOT Agent Windows 安装包
 
 on:
   push:
-    branches: ["feature/v0.4-desktop-workspace", "feature/v0.5-product-rebuild", "feature/v0.5-desktop-ux-permissions", "feature/v0.6-desktop-workbench", "feature/v0.7-design-system"]
+    branches: ["main", "feature/langgraph-desktop*", "feature/v0.4-desktop-workspace", "feature/v0.5-product-rebuild", "feature/v0.5-desktop-ux-permissions", "feature/v0.6-desktop-workbench", "feature/v0.7-design-system"]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
           node --check desktop/window-options.cjs
-          node --test desktop/window-options.test.cjs
+          node --test desktop/window-options.test.cjs desktop/langgraph-runtime.test.cjs
 
       - name: 配置 Java 25
         uses: actions/setup-java@v6
@@ -55,6 +55,21 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path desktop/runtime | Out-Null
           jlink --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.zipfs,jdk.localedata,jdk.charsets,jdk.management,jdk.naming.dns,jdk.security.auth,jdk.crypto.cryptoki --bind-services --strip-debug --no-header-files --no-man-pages --compress=2 --output desktop/runtime/jre
+
+      - name: 配置 Windows Python 构建环境
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.10"
+          architecture: x64
+
+      - name: 构建并验证内置 Python + LangGraph
+        shell: pwsh
+        run: |
+          ./desktop/build-windows-runtime.ps1
+          $env:AIBOT_TEST_BUNDLED_PYTHON = (Resolve-Path desktop/runtime/langgraph/python.exe).Path
+          $env:AIBOT_TEST_BUNDLED_SCRIPT = (Resolve-Path desktop/runtime/langgraph/runtime-launcher.py).Path
+          node --test desktop/langgraph-runtime.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw "内置 LangGraph 运行时启动测试失败" }
 
       - name: 准备服务端文件
         shell: pwsh
@@ -153,6 +168,9 @@ jobs:
           }
           if (-not (Wait-AibotBackend $version)) { throw "V$version 安装版后端启动失败或版本不匹配" }
 
+          node desktop/installed-langgraph-smoke.cjs
+          if ($LASTEXITCODE -ne 0) { throw "新版覆盖升级后未通过 LangGraph 实际会话验收" }
+
           # 对安装版实际提供的前端页面执行视口/DPI 回归，并保存截图。
           Push-Location web
           try {
@@ -190,7 +208,7 @@ jobs:
           $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
           $file = Get-Item "desktop/dist/AIBOT-Agent-Setup-$version-x64.exe"
           $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
-          @("## Windows 安装包验收", "安装、覆盖升级哨兵文件、启动、接口及 UI 回归已通过。", "文件：$($file.Name)", "字节数：$($file.Length)", "SHA256：$hash", "此记录不代表产物上传或 Release 发布成功。") | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+          @("## Windows 安装包验收", "安装、覆盖升级哨兵文件、启动、LangGraph 聊天链路、接口及 UI 回归已通过。", "文件：$($file.Name)", "字节数：$($file.Length)", "SHA256：$hash", "此记录不代表产物上传或 Release 发布成功。") | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
 
       - name: 准备 Windows 预览版发布文件
         id: release_meta
@@ -211,6 +229,18 @@ jobs:
             "SHA256：$hash",
             "此发布为滚动预览版，正式版仍需单独验收。"
           ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+
+      - name: 保存通过验收的 Windows 安装包
+        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIBOT-Agent-Windows-${{ github.sha }}
+          path: |
+            desktop/dist/AIBOT-Agent-Setup-${{ steps.release_meta.outputs.version }}-x64.exe
+            artifacts/AIBOT-Agent-V${{ steps.release_meta.outputs.version }}-UI-Validation.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
 
       - name: 发布 Windows 预览安装包（使用 Release 资产，不占用 Actions 产物配额）
         if: ${{ false }} # Hold release until real application data migration is verified.
@@ -251,7 +281,7 @@ jobs:
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
           node --check desktop/window-options.cjs
-          node --test desktop/window-options.test.cjs
+          node --test desktop/window-options.test.cjs desktop/langgraph-runtime.test.cjs
 
       - name: 配置 Java 25
         uses: actions/setup-java@v6
@@ -275,6 +305,21 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path desktop/runtime | Out-Null
           jlink --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.zipfs,jdk.localedata,jdk.charsets,jdk.management,jdk.naming.dns,jdk.security.auth,jdk.crypto.cryptoki --bind-services --strip-debug --no-header-files --no-man-pages --compress=2 --output desktop/runtime/jre
+
+      - name: 配置 Windows Python 构建环境
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.10"
+          architecture: x64
+
+      - name: 构建并验证内置 Python + LangGraph
+        shell: pwsh
+        run: |
+          ./desktop/build-windows-runtime.ps1
+          $env:AIBOT_TEST_BUNDLED_PYTHON = (Resolve-Path desktop/runtime/langgraph/python.exe).Path
+          $env:AIBOT_TEST_BUNDLED_SCRIPT = (Resolve-Path desktop/runtime/langgraph/runtime-launcher.py).Path
+          node --test desktop/langgraph-runtime.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw "内置 LangGraph 运行时启动测试失败" }
 
       - name: 准备服务端文件
         shell: pwsh
@@ -325,9 +370,11 @@ jobs:
               Start-Sleep -Seconds 2
             }
             if (-not $ready) { throw "新版全新安装启动失败" }
+            node desktop/installed-langgraph-smoke.cjs
+            if ($LASTEXITCODE -ne 0) { throw "全新安装未通过 LangGraph 实际会话验收" }
             $computer = Invoke-RestMethod http://127.0.0.1:18765/api/v1/computer -TimeoutSec 10
             if ($computer.enabled -ne $false) { throw "全新安装电脑控制权限必须默认关闭" }
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "新版全新安装、启动及默认权限通过；覆盖升级仍需独立验收。"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "新版全新安装、启动、LangGraph 聊天链路及默认权限通过；覆盖升级仍需独立验收。"
           } finally {
             Get-Process -Name "AIBOT Agent" -ErrorAction SilentlyContinue | Stop-Process -Force
             $env:APPDATA = $realAppData
