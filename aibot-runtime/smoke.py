@@ -32,7 +32,7 @@ with httpx.Client(trust_env=False, timeout=30) as client:
             "maxTokens": 20, "enabled": True})
         model.raise_for_status()
         agent = client.post(server + "/api/v1/agents", json={
-            "name": "ci-agent", "description": "", "avatar": "", "systemPrompt": "",
+            "name": "ci-agent", "description": "", "avatar": "", "systemPrompt": "Answer with the CI fixture.",
             "modelProfileId": model.json()["id"]})
         agent.raise_for_status()
         result = client.post(server + "/api/v1/chat/stream",
