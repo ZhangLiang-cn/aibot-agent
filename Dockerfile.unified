@@ -16,13 +16,25 @@ COPY --from=frontend /src/aibot-agent-server/src/main/resources/static /src/aibo
 RUN mvn --batch-mode --no-transfer-progress clean verify \
   && cp aibot-agent-server/target/aibot-agent-server-0.2.0.jar /tmp/aibot-agent.jar
 
+# Load the SQLite JNI from the immutable image rather than a runtime temp mount.
+RUN set -eux; \
+    mkdir -p /tmp/jdbc-extract /tmp/aibot-native; \
+    cd /tmp/jdbc-extract; \
+    jdbc="$(jar tf /tmp/aibot-agent.jar | grep -E '^BOOT-INF/lib/sqlite-jdbc-[^/]+[.]jar$')"; \
+    test -n "$jdbc"; \
+    jar xf /tmp/aibot-agent.jar "$jdbc"; \
+    native="org/sqlite/native/Linux/$(uname -m)/libsqlitejdbc.so"; \
+    jar xf "$jdbc" "$native"; \
+    install -m 0444 "$native" /tmp/aibot-native/libsqlitejdbc.so
+
 FROM eclipse-temurin:25-jre-noble AS agent
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 aibot && useradd --system --uid 10001 --gid 10001 --create-home aibot && install -d -o 10001 -g 10001 -m 0700 /data
 WORKDIR /opt/aibot
 COPY --from=java-build /tmp/aibot-agent.jar /opt/aibot/aibot-agent.jar
+COPY --from=java-build /tmp/aibot-native/ /opt/aibot/native/
 ENV AIBOT_DATA_DIR=/data \
-    JAVA_TOOL_OPTIONS=-Djava.awt.headless=true
+    JAVA_TOOL_OPTIONS="-Djava.awt.headless=true -Dorg.sqlite.lib.path=/opt/aibot/native"
 USER 10001:10001
 CMD ["java", "-jar", "/opt/aibot/aibot-agent.jar"]
 

@@ -40,11 +40,13 @@ jobs:
         with:
           enable-cache: false
           version: "0.13.9"
-      - name: 构建前端和服务端
+      - name: 构建前端
+        working-directory: web
         run: |
-          npm --prefix web install --no-audit --no-fund
-          npm --prefix web run build
-          mvn --batch-mode --no-transfer-progress clean verify
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: 构建服务端
+        run: mvn --batch-mode --no-transfer-progress clean verify
       - name: 准备平台运行时
         env:
           UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/aibot-python
@@ -57,7 +59,9 @@ jobs:
           uv run --no-project --python 3.12.16 python desktop/prepare-unified.py --python "$PYTHON"
       - name: 验证随包进程、认证及退出
         run: |
-          AIBOT_TEST_OFFICE_ROOT="$PWD/desktop/runtime/office" node --test desktop/office-runtime.test.cjs
+          office_root="$PWD/desktop/runtime/office"
+          if [ "${{ runner.os }}" = Windows ]; then office_root="$(cygpath -w "$office_root")"; fi
+          AIBOT_TEST_OFFICE_ROOT="$office_root" node --test desktop/office-runtime.test.cjs
           node --test desktop/window-options.test.cjs desktop/langgraph-runtime.test.cjs
       - name: 生成平台候选安装文件
         working-directory: desktop
@@ -71,6 +75,7 @@ jobs:
           office_launcher="$(find desktop/dist -name office-launcher.py -type f -print -quit)"
           test -n "$office_launcher"
           office_root="$PWD/$(dirname "$office_launcher")"
+          if [ "${{ runner.os }}" = Windows ]; then office_root="$(cygpath -w "$office_root")"; fi
           AIBOT_TEST_OFFICE_ROOT="$office_root" node --test desktop/office-runtime.test.cjs
           case "${{ matrix.platform }}" in
             win) electron="$PWD/desktop/dist/win-unpacked/AIBOT Agent.exe" ;;
