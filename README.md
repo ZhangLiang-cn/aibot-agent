@@ -13,15 +13,23 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-2563EB?style=flat-square)](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1)
 [![License](https://img.shields.io/badge/license-MIT-16A34A?style=flat-square)](LICENSE)
 
-[**下载已验收 Windows 安装包 V0.7.1**](https://github.com/ZhangLiang-cn/aibot-agent/releases/download/v0.7.1/AIBOT-Agent-Setup-0.7.1-x64.exe) · [V0.7.1 发布说明](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1) · [V0.7.2 最新源码](https://github.com/ZhangLiang-cn/aibot-agent/tree/main) · [问题反馈](https://github.com/ZhangLiang-cn/aibot-agent/issues)
-
 </div>
 
----
+## 下载与部署 · Agent × WorkStation 融合候选版
 
-| 产品形态 | 核心场景 | 获取方式 |
-| :--- | :--- | :--- |
-| Windows 本地 AI 工作台 | 模型、会话、记忆与受控操作 | V0.7.1 安装包 / V0.7.2 源码预览 |
+融合版在 Agent 内加入办公工作台，可从对话转交任务和附件，完成 PDF OCR、表格回填及文档交付，再把产物存回资料库。
+
+| 平台 | 下载 / 部署 | 当前状态 |
+| --- | --- | --- |
+| **Windows x64** | [下载安装包](https://github.com/ZhangLiang-cn/aibot-agent/actions/runs/48007049627/artifacts/16144780005) | 候选包，已通过随包服务启动测试 |
+| **统信 UOS / Linux x64** | [下载 Linux x64 候选包](https://github.com/ZhangLiang-cn/aibot-agent/actions/runs/48007049627/artifacts/16144685919) | 通过 Linux 构建与运行测试；UOS 1017 真机待验 |
+| **macOS** | [Apple 芯片](https://github.com/ZhangLiang-cn/aibot-agent/actions/runs/48007049627/artifacts/16144520120) · [Intel 芯片](https://github.com/ZhangLiang-cn/aibot-agent/actions/runs/48007049627/artifacts/16143513570) | 两种架构已打包；尚未签名公证 |
+| **网页版** | [本地启动说明](https://github.com/ZhangLiang-cn/aibot-agent/blob/e60eb567896e5da7b7def1bf0588f289c7532570/docs/DEPLOY-UNIFIED.md) | 网页端逐项点测 26/26 |
+| **Docker** | [Docker Compose 部署说明](https://github.com/ZhangLiang-cn/aibot-agent/blob/e60eb567896e5da7b7def1bf0588f289c7532570/docs/DEPLOY-UNIFIED.md) | 容器实测：扫描 PDF → 生成并下载 Word |
+
+候选包需登录 GitHub 下载，本批产物于 2026 年 12 月 29 日到期。[查看构建和产物列表](https://github.com/ZhangLiang-cn/aibot-agent/actions/runs/48007049627) · [查看候选源码](https://github.com/ZhangLiang-cn/aibot-agent/tree/e60eb567896e5da7b7def1bf0588f289c7532570) · [验收记录](https://github.com/ZhangLiang-cn/aibot-agent/blob/e60eb567896e5da7b7def1bf0588f289c7532570/docs/UNIFIED-ACCEPTANCE.md)
+
+**现有正式版：** [Windows V0.7.1 安装包](https://github.com/ZhangLiang-cn/aibot-agent/releases/download/v0.7.1/AIBOT-Agent-Setup-0.7.1-x64.exe) · [发布说明](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1) · [问题反馈](https://github.com/ZhangLiang-cn/aibot-agent/issues)。下文介绍主分支现有版本；融合候选代码尚未合入主分支。
 
 [全部开源作品](https://github.com/ZhangLiang-cn?tab=repositories) · [品牌官网](https://www.aibotcn.com) · [技术交流](mailto:578069230zl@gmail.com)
 
