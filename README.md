@@ -6,7 +6,7 @@
 
 **本地优先的 AI 工作台**
 
-把模型、知识、记忆、任务与电脑权限放进一个可管理、可追踪的桌面工作环境。
+把模型、资料、任务与文档交付放进同一个本地工作台。
 
 [![Source Version](https://img.shields.io/badge/source-v0.7.2%20Preview-2563EB?style=flat-square)](https://github.com/ZhangLiang-cn/aibot-agent/tree/main)
 [![CI](https://github.com/ZhangLiang-cn/aibot-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ZhangLiang-cn/aibot-agent/actions/workflows/ci.yml)
@@ -26,6 +26,24 @@
 [全部开源作品](https://github.com/ZhangLiang-cn?tab=repositories) · [品牌官网](https://www.aibotcn.com) · [技术交流](mailto:578069230zl@gmail.com)
 
 ---
+
+## 融合版候选
+
+办公工作台将 WorkStation 0.8.6 的本地文档能力接入 AIBOT Agent，保留原有会话、任务验收、专家、技能、连接器、资料和记忆入口。此项目不依赖小荷助手。
+
+- **交接任务**：在 Agent 主输入框点击「交给办公工作台」，可带上草稿和明确选中的资料；不会自动把这些文件发给模型。
+- **本机处理**：扫描 PDF 的本机 OCR、长 PDF 分页进度、带出处的 Excel 回填、格式转换、文档中心、公文排版与断流续接。
+- **成果入库**：从办公对话把交付物存入 Agent 资料库。两边现有历史不做未经确认的数据迁移。
+- **能力边界**：网页与 Docker 不接管宿主桌面。Windows 保留原授权入口；UOS 与 macOS 不提供未经验证的跨应用点按。模型配置独立，密钥不自动跨模块复制。
+
+| 形态 | 获取方式 | 验收状态 |
+| --- | --- | --- |
+| Windows x64 融合候选 | [桌面候选构建](https://github.com/ZhangLiang-cn/aibot-agent/actions/workflows/unified-desktop.yml) | 对应作业通过后才提供候选产物；旧版 Windows 包可单独下载 |
+| UOS 1017 x64 | [Linux x64 候选构建](https://github.com/ZhangLiang-cn/aibot-agent/actions/workflows/unified-desktop.yml) | Linux 构建不等于 UOS 1017 实机兼容，后者待验收 |
+| macOS Apple Silicon / Intel | [桌面候选构建](https://github.com/ZhangLiang-cn/aibot-agent/actions/workflows/unified-desktop.yml) | 未签名、公证和实机验收前不称正式安装包 |
+| 本机网页 / Docker | [启动与数据备份说明](docs/DEPLOY-UNIFIED.md) | 仅本机回环部署，不对公网开放 |
+
+下文原 Windows 版本说明保留；原下载不是融合版。
 
 ## 项目定位
 

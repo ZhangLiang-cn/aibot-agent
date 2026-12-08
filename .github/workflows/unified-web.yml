@@ -1,0 +1,113 @@
+name: AIBOT Agent · 融合网页与 Docker 验证
+
+on:
+  push:
+    branches: ["feature/unified-agent-preview"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unified-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_FILE: docker-compose.unified.yml
+      AIBOT_WEB_PORT: "18080"
+    steps:
+      - uses: actions/checkout@v4
+      - name: 生成一次性服务令牌
+        shell: bash
+        run: |
+          lg="$(openssl rand -hex 32)"
+          office="$(openssl rand -hex 32)"
+          echo "::add-mask::$lg"
+          echo "::add-mask::$office"
+          printf 'AIBOT_LANGGRAPH_TOKEN=%s\nAIBOT_OFFICE_TOKEN=%s\n' "$lg" "$office" >> "$GITHUB_ENV"
+
+      - name: 构建并启动实际容器
+        run: |
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 210
+          test "$(docker compose port netns 8080)" = '127.0.0.1:18080'
+          curl --fail --silent --show-error http://127.0.0.1:18080/actuator/health | jq -e '.status == "UP"'
+          curl --fail --silent --show-error http://127.0.0.1:18080/api/office/status | jq -e '.available and .configured and (.path == "/office/")'
+          curl --fail --silent --show-error http://127.0.0.1:18080/ -o "$RUNNER_TEMP/agent-index.html"
+          curl --fail --silent --show-error http://127.0.0.1:18080/office/ -o "$RUNNER_TEMP/office-index.html"
+          python3 - <<'PY'
+          import os
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import urljoin, urlsplit
+          from urllib.request import urlopen
+
+          class Bundle(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.scripts = []
+                  self.styles = []
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == 'script' and attrs.get('src'):
+                      self.scripts.append(attrs['src'])
+                  if tag == 'link' and attrs.get('rel') == 'stylesheet':
+                      self.styles.append(attrs['href'])
+          page = Bundle()
+          page.feed((Path(os.environ['RUNNER_TEMP']) / 'office-index.html').read_text())
+          assert page.scripts and page.styles
+          for path in page.scripts + page.styles:
+              url = urljoin('http://127.0.0.1:18080/office/', path)
+              parts = urlsplit(url)
+              assert parts.scheme == 'http' and parts.netloc == '127.0.0.1:18080' and parts.path.startswith('/office/assets/'), path
+              with urlopen(url, timeout=8) as r:
+                  assert r.status == 200 and len(r.read(40)) > 0, path
+          PY
+
+      - name: 扫描 PDF、执行到完成、下载并复读 Word
+        shell: bash
+        run: |
+          tmp="$RUNNER_TEMP"
+          base=http://127.0.0.1:18080
+          docker compose exec -T office python - <<'PY' > "$tmp/ocr-smoke.pdf"
+          from io import BytesIO
+          from pathlib import Path
+          from PIL import Image, ImageDraw, ImageFont
+          import sys
+          name = next(Path('/usr/share/fonts').rglob('LiberationSans-Regular.ttf'))
+          font = ImageFont.truetype(str(name), 68)
+          page = Image.new('RGB', (1200, 500), 'white')
+          ImageDraw.Draw(page).text((60, 100), 'INVOICE NUMBER 8472', font=font, fill='black')
+          out = BytesIO()
+          page.save(out, 'PDF', resolution=144)
+          sys.stdout.buffer.write(out.getvalue())
+          PY
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://example.invalid' -H 'Content-Type: application/json' -d '{}' "$base/office/api/tasks")" = 403
+          source="$(curl -fsS -H "Origin: $base" -H 'Content-Type: application/octet-stream' -H 'X-Filename: ocr-smoke.pdf' --data-binary @"$tmp/ocr-smoke.pdf" "$base/office/api/files/stream" | jq -er .id)"
+          payload="$(jq -cn --arg source "$source" '{mode:"pdfword",prompt:"Export the scanned PDF as Word.",refs:[$source]}')"
+          task="$(curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' -d "$payload" "$base/office/api/tasks" | jq -er .id)"
+          curl -fsS --max-time 120 "$base/office/api/tasks/$task/stream" -o "$tmp/aibot-sse.txt"
+          grep -q '^event: finished' "$tmp/aibot-sse.txt"
+          word="$(curl -fsS "$base/office/api/tasks/$task" | jq -er 'select(.status == "completed") | .outputs[] | select(.name | endswith(".docx")) | .id')"
+          curl -fsS "$base/office/api/files/$word/download" -o "$tmp/aibot-ocr-result.docx"
+          python3 - "$tmp/aibot-ocr-result.docx" <<'PY'
+          import sys
+          from zipfile import ZipFile
+          with ZipFile(sys.argv[1]) as z:
+              xml = z.read('word/document.xml').decode()
+              assert '8472' in xml, 'OCR did not retain invoice identifier'
+          PY
+
+      - name: 失败诊断
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail=100 agent office langgraph
+
+      - name: 清理本次测试资源
+        if: always()
+        run: docker compose down --volumes --remove-orphans || true

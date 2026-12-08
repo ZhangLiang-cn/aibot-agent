@@ -1,0 +1,94 @@
+name: AIBOT Agent 统一桌面候选包
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feature/unified-agent-preview"]
+    paths: ["desktop/**", "office-workstation/**", "web/**", "aibot-agent-server/**", ".github/workflows/unified-desktop.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2025, platform: win, arch: x64, name: Windows-x64}
+          - {runner: ubuntu-22.04, platform: linux, arch: x64, name: Linux-x64}
+          - {runner: macos-15, platform: mac, arch: arm64, name: macOS-arm64}
+          - {runner: macos-15-intel, platform: mac, arch: x64, name: macOS-x64}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          java-package: jdk+jmods
+          cache: maven
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+          version: "0.13.9"
+      - name: 构建前端和服务端
+        run: |
+          npm --prefix web install --no-audit --no-fund
+          npm --prefix web run build
+          mvn --batch-mode --no-transfer-progress clean verify
+      - name: 准备平台运行时
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/aibot-python
+        run: |
+          mkdir -p desktop/runtime desktop/backend
+          jlink --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.zipfs,jdk.localedata,jdk.charsets,jdk.management,jdk.naming.dns,jdk.security.auth,jdk.crypto.cryptoki --bind-services --strip-debug --no-header-files --no-man-pages --compress=2 --output desktop/runtime/jre
+          cp aibot-agent-server/target/aibot-agent-server-0.2.0.jar desktop/backend/aibot-agent-server.jar
+          uv python install --no-bin 3.12.16
+          PYTHON="$(uv python find --managed-python 3.12.16)"
+          uv run --no-project --python 3.12.16 python desktop/prepare-unified.py --python "$PYTHON"
+      - name: 验证随包进程、认证及退出
+        run: |
+          AIBOT_TEST_OFFICE_ROOT="$PWD/desktop/runtime/office" node --test desktop/office-runtime.test.cjs
+          node --test desktop/window-options.test.cjs desktop/langgraph-runtime.test.cjs
+      - name: 生成平台候选安装文件
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm install --no-audit --no-fund
+          npx --no-install electron-builder --config unified-builder.cjs --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+      - name: 从打包目录复测办公服务和公文运行时
+        run: |
+          office_launcher="$(find desktop/dist -name office-launcher.py -type f -print -quit)"
+          test -n "$office_launcher"
+          office_root="$PWD/$(dirname "$office_launcher")"
+          AIBOT_TEST_OFFICE_ROOT="$office_root" node --test desktop/office-runtime.test.cjs
+          case "${{ matrix.platform }}" in
+            win) electron="$PWD/desktop/dist/win-unpacked/AIBOT Agent.exe" ;;
+            linux) electron="$PWD/desktop/dist/linux-unpacked/aibot-agent-desktop" ;;
+            mac) electron="$PWD/$(find desktop/dist -path '*/Contents/MacOS/AIBOT Agent' -type f -print -quit)" ;;
+          esac
+          test -f "$electron"
+          ELECTRON_RUN_AS_NODE=1 "$electron" -e 'if (!process.versions.electron) process.exit(1)'
+          if [ "${{ matrix.platform }}" = linux ]; then
+            test -f desktop/dist/linux-unpacked/launch-linux.sh
+            readelf -V "$electron" | grep -o 'GLIBC_[0-9][.0-9]*' | sort -Vu | tail -1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AIBOT-Agent-Unified-${{ matrix.name }}-candidate
+          path: |
+            desktop/dist/AIBOT-Agent-Unified-*.exe
+            desktop/dist/AIBOT-Agent-Unified-*.dmg
+            desktop/dist/AIBOT-Agent-Unified-*.tar.gz
+          if-no-files-found: error
+          retention-days: 21

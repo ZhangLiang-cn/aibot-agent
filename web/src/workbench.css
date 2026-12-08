@@ -227,3 +227,7 @@ body[data-density="compact"] .topbar { height: 43px; flex-basis: 43px; }
 .message-terminal { display:grid; gap:3px; overflow-wrap:anywhere; }
 .task-load-error,.message-terminal.error { border-inline-start:3px solid var(--danger); }
 .message-terminal.stopped { border-inline-start:3px solid var(--muted); }
+
+.office-bridge-page{width:100%;min-height:min(720px,78vh);padding:12px;box-sizing:border-box}
+.office-bridge-page iframe{display:block;width:100%;height:calc(100dvh - 126px);min-height:500px;border:1px solid var(--border,#dce5ee);border-radius:12px;background:var(--surface,#fff)}
+.office-bridge-empty{min-height:300px;display:grid;place-content:center;justify-items:center;text-align:center;gap:.8em;color:var(--text-secondary,#536579);padding:1.25rem}

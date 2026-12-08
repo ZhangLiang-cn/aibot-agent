@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {analyze,calculate,match,DEFAULT_PROFILES} from '../skills/aibot-gongwen-core-xqrm/scripts/audit-core.mjs';
+assert.equal(Object.keys(DEFAULT_PROFILES).length,7);
+const data=fs.readFileSync(new URL('./sample.md',import.meta.url),'utf8');
+const result=analyze(data,'工作方案');
+assert.equal(result.metrics.h1,3);
+assert.equal(result.metrics.h2,1);
+assert.equal(result.metrics.h3,2);
+assert.equal(result.metrics.placeholders,1);
+assert.ok(result.warnings.some(x=>x.code==='PLACEHOLDERS'));
+assert.equal(match(calculate(data)).length,7);
+assert.throws(()=>analyze('公文','不存在的文种'));
+console.log('PASS：7文体配置、三层编号、占位符、提醒、文体匹配、非法文种校验');

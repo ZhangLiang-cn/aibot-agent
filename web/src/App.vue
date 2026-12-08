@@ -4,6 +4,7 @@ import AppIconButton from './components/AppIconButton.vue'
 import AppSelect from './components/AppSelect.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ArrowDownToLine, ArrowRight, Brain, Layers, Monitor, Network, CalendarClock, BarChart3, FilePlus2, Zap, BookOpen, ChevronDown, Square, Paperclip, Check, CircleCheck, Cpu, Database, Download, Eye, FileText, Film, FolderOpen, Image as ImageIcon, LayoutDashboard, Link2, LoaderCircle, MessageSquare, Plus, Puzzle, RefreshCw, Search, Send, Settings2, ShieldCheck, Trash2, Upload, Users, X, Bell, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Minus, Maximize2, Minimize2, Mic, MicOff, History, Store, Plug } from 'lucide-vue-next'
+const officeStatus=ref(null),officeLoading=ref(false),officeNonce=ref(0)
 const activePage=ref('home'),models=ref([]),agents=ref([]),assistantAgentId=ref(''),selectedAgentId=ref(''),conversations=ref([]),messages=ref([]),conversationId=ref(null)
 const status=ref({status:'正在连接',version:'0.4.0',javaVersion:'—'}),loading=ref(true),chatLoading=ref(false),chatInput=ref(''),chatScroll=ref(null),toast=ref('')
 const desktopBridge=!!window.aibotDesktop
@@ -178,6 +179,7 @@ async function installFeatured(item){if(installingSkill.value)return;installingS
 const navigation=[
  {id:'home',label:'工作台',icon:LayoutDashboard,group:'workspace'},
  {id:'chat',label:'聊天',icon:MessageSquare,group:'workspace'},
+ {id:'office',label:'办公工作台',icon:FileText,group:'workspace'},
  {id:'tasks',label:'任务中心',icon:CalendarClock,group:'workspace'},
  {id:'tools',label:'能力中心',icon:Puzzle,group:'resources'},
  {id:'library',label:'资料库',icon:BookOpen,group:'resources'},
@@ -265,7 +267,20 @@ const marketItems=computed(()=>extensions.value.filter(x=>x.kind===marketTab.val
 const selectedCapabilities=computed(()=>[...extensions.value.filter(x=>selectedSkillIds.value.includes(x.id)),...extensions.value.filter(x=>selectedExpertIds.value.includes(x.id))])
 function notify(message){toast.value=message;clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.value='',3200)}
 async function api(path,options={}){const response=await fetch(path,{...options,headers:{...(options.body instanceof FormData?{}:{'Content-Type':'application/json'}),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw Object.assign(new Error(data.message||data.detail||('请求失败（'+response.status+'）')),{status:response.status});return data}
-function go(page){if(page==='chat')workMode.value='chat';if(page!=='chat')mobileHistoryOpen.value=false;if(page!==activePage.value)cancelSpeech();activePage.value=page;if(page==='tasks')loadTasks();if(page==='library')loadLibrary();if(page==='tools'&&marketScope.value==='online')marketError.value=''}
+async function loadOffice(){
+ officeLoading.value=true;
+ try{officeStatus.value=await api('/api/office/status')}
+ catch{officeStatus.value={available:false}}
+ finally{officeLoading.value=false}
+}
+function transferToOffice(){
+ try{
+  sessionStorage.setItem('aibot.office.handoff.v1',JSON.stringify({prompt:chatInput.value,created:Date.now(),files:attachedFiles.value.map(({id,name})=>({id,name}))}));
+  officeNonce.value++;
+  go('office');
+ }catch{notify('当前浏览器不能传递草稿，请打开办公工作台后重新输入。')}
+}
+function go(page){if(page==='chat')workMode.value='chat';if(page!=='chat')mobileHistoryOpen.value=false;if(page!==activePage.value)cancelSpeech();activePage.value=page;if(page==='tasks')loadTasks();if(page==='office')loadOffice();if(page==='library')loadLibrary();if(page==='tools'&&marketScope.value==='online')marketError.value=''}
 async function ensureAssistantProfile(modelData,agentData){
  const model=modelData.find(x=>x.enabled)||modelData[0]
  if(!model){agents.value=agentData;assistantAgentId.value='';selectedAgentId.value='';return}
@@ -516,6 +531,7 @@ onBeforeUnmount(()=>{cancelSpeech();closePreview();stopChat();unsubscribeWindowS
     <button class="nav-item" title="工作区" :aria-expanded="workspaceOpen" @click="toggleWorkspace"><Layers :size="17"/><span>工作区</span><ChevronDown class="nav-tail" :class="{rotated:!workspaceOpen}" :size="14"/></button>
     <div v-if="workspaceOpen||narrowLayout||sidebarCollapsed" class="rail-subnav">
      <button class="nav-item" title="工作台" @click="startNew('work')"><LayoutDashboard :size="16"/><span>工作台</span></button>
+     <button class="nav-item" data-page="office" :class="{active:activePage==='office'}" title="办公工作台" @click="go('office')"><FileText :size="16"/><span>办公工作台</span></button>
      <button class="nav-item" data-page="tasks" :class="{active:activePage==='tasks'}" title="任务管理" @click="go('tasks')"><CalendarClock :size="16"/><span>任务与定时</span></button>
     </div>
    </div>
@@ -576,6 +592,7 @@ onBeforeUnmount(()=>{cancelSpeech();closePreview();stopChat();unsubscribeWindowS
       <div class="unified-actions">
        <div class="unified-tools">
         <button class="toolbar-button toolbar-plus" title="添加能力" aria-label="添加能力" type="button" @click="openCapabilities()"><Plus :size="18"/></button>
+        <button class="toolbar-button" title="交给办公工作台" aria-label="交给办公工作台" :disabled="!chatInput.trim()&&!attachedFiles.length" @click="transferToOffice"><FileText :size="16"/></button>
         <button class="toolbar-button" title="添加资料" aria-label="添加资料" type="button" @click="attachmentPicker=true"><Paperclip :size="16"/></button>
         <button class="local-chip" :class="{authorized:computerSettings.enabled&&computerSettings.available}" :title="'电脑控制权限设置 · '+(!computerSettings.available?'不可用':computerSettings.enabled?'已授权':'未授权')" @click="computerModal=true"><Monitor :size="15"/><span>控制电脑</span><em v-if="computerSettings.enabled&&computerSettings.available">已授权</em></button>
        </div>
@@ -600,6 +617,7 @@ onBeforeUnmount(()=>{cancelSpeech();closePreview();stopChat();unsubscribeWindowS
       </div><textarea v-model="chatInput" rows="2" aria-label="消息内容" placeholder="输入消息…（Enter 发送，Shift + Enter 换行）" @keydown.enter="handleComposerEnter($event,sendMessage)"/><div class="unified-actions">
        <div class="unified-tools">
         <button class="toolbar-button toolbar-plus" title="添加能力" aria-label="添加能力" type="button" @click="openCapabilities()"><Plus :size="18"/></button>
+        <button class="toolbar-button" title="交给办公工作台" aria-label="交给办公工作台" :disabled="!chatInput.trim()&&!attachedFiles.length" @click="transferToOffice"><FileText :size="16"/></button>
         <button class="toolbar-button" title="添加资料" aria-label="添加资料" type="button" @click="attachmentPicker=true"><Paperclip :size="16"/></button>
         <button class="local-chip" :class="{authorized:computerSettings.enabled&&computerSettings.available}" :title="'电脑控制权限设置 · '+(!computerSettings.available?'不可用':computerSettings.enabled?'已授权':'未授权')" @click="computerModal=true"><Monitor :size="15"/><span>控制电脑</span><em v-if="computerSettings.enabled&&computerSettings.available">已授权</em></button>
        </div>
@@ -611,6 +629,16 @@ onBeforeUnmount(()=>{cancelSpeech();closePreview();stopChat();unsubscribeWindowS
        </div>
       </div></div></div>
     </div>
+   </section>
+   <section v-else-if="activePage==='office'" class="office-bridge-page" aria-label="办公工作台">
+    <div v-if="!officeStatus?.available" class="office-bridge-empty">
+     <FileText :size="28"/>
+     <h2>办公工作台</h2>
+     <p v-if="officeLoading">正在确认本机办公服务…</p>
+     <p v-else>办公服务未启动。聊天、任务和资料库仍可使用；请按仓库启动说明配置办公运行时。</p>
+     <button v-if="!officeLoading" class="secondary-button" @click="loadOffice">重新检查</button>
+    </div>
+    <iframe v-else :key="officeNonce" title="办公工作台" src="/office/" referrerpolicy="no-referrer"></iframe>
    </section>
    <section v-else-if="activePage==='tasks'" class="page-section">
     <div class="page-heading"><div><h2>任务执行与定时任务</h2><p>生成的是草稿，验收通过后才写入资料库。</p></div><button class="primary-button" @click="newTask()"><Plus :size="19"/> 新建任务</button></div>

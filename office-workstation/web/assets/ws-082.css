@@ -1,0 +1,21 @@
+/* Home shortcuts live in the composer's exact layout column. */
+.chat .composeWrap .ws-home-skills{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px;margin:0 0 12px;min-width:0}
+.chat .composeWrap .ws-home-skills button{flex:1 1 108px;min-height:34px;justify-content:center;white-space:nowrap;padding:5px 9px;border-radius:11px;background:var(--ws-bg,#f8f9fb);color:var(--ws-fg,#242529);border:1px solid var(--ws-edge,#e2e3e6)}
+.chat .composeWrap .ws-home-skills button:hover,.chat .composeWrap .ws-home-skills button:focus-visible{color:var(--ws-blue,#3567ba);border-color:var(--ws-blue,#7a9dd5)}
+.ws-send-scope{margin:5px 6px 8px;font-size:12px;line-height:1.5;color:var(--ws-sub,#545861);overflow-wrap:anywhere}
+.referencePanel .ws-ref-tabs{display:flex;gap:6px;padding:3px 0 9px;position:sticky;top:26px;background:inherit;z-index:1}
+.referencePanel .ws-ref-tabs button{flex:1;justify-content:center;padding:5px 8px;min-height:31px;color:var(--ws-fg,#242529)}
+.referencePanel .ws-ref-tabs button[aria-pressed=true]{background:var(--ws-bg,#eff3f9);outline:1px solid var(--ws-blue,#7a9dd5);outline-offset:-1px}
+.referencePanel .referenceOption .ws-ref-glyph{flex:0 0 19px;display:inline-grid;place-items:center;color:var(--ws-blue,#4777bb)}
+.composer .ws-send-inline{border:1px solid var(--ws-edge,#dce1e8);padding-inline:8px;white-space:nowrap}
+.composer .ws-stop{display:inline-grid;place-items:center}
+.ws-pause-glyph{position:relative;width:12px;height:15px}
+.ws-pause-glyph::before,.ws-pause-glyph::after{content:"";position:absolute;top:0;bottom:0;width:4px;border-radius:2px;background:currentColor}
+.ws-pause-glyph::before{left:0}.ws-pause-glyph::after{right:0}
+.ws-queue{margin:6px 3px 8px;padding:8px;border:1px solid var(--ws-edge,#e1e5eb);border-radius:12px;color:var(--ws-fg,#242529);max-height:172px;overflow:auto}
+.ws-queue h3{font-size:12px;margin:0 0 4px}.ws-queue p{font-size:11px;color:var(--ws-sub,#565c65);margin:0 0 5px}
+.ws-queue-row{display:flex;align-items:center;gap:4px;min-height:35px;border-top:1px solid var(--ws-edge,#e7e8ec)}
+.ws-queue-row button{white-space:nowrap;font-size:12px;padding:3px 5px}
+.ws-queue-text{flex:1;min-width:0;display:grid;padding:3px 0}
+.ws-queue-text strong,.ws-queue-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.ws-queue-text small{color:var(--ws-sub,#565c65)}
+@media(max-width:640px){.chat .composeWrap .ws-home-skills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.chat .composeWrap .ws-home-skills button{min-width:0}.composer .composeFoot{flex-wrap:wrap}}

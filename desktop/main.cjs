@@ -1,7 +1,9 @@
-const { app, BrowserWindow, dialog, Menu, Tray, nativeImage, shell, screen, ipcMain, Notification } = require('electron')
+const { app, BrowserWindow, dialog, Menu, Tray, nativeImage, shell, screen, ipcMain, Notification, safeStorage } = require('electron')
 const { spawn } = require('node:child_process')
 const { createWindowOptions } = require('./window-options.cjs')
 const { startRuntime, backendRuntimeEnv } = require('./langgraph-runtime.cjs')
+const { startOffice, backendOfficeEnv } = require('./office-runtime.cjs')
+const { createVault, openVaultBroker } = require('./credential_vault.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -16,6 +18,10 @@ let windowSaveTimer = null
 let exitDialogOpen = false
 let modelRuntime = null
 let modelRuntimeReason = ''
+let officeRuntime = null
+let officeVault = null
+let officeRuntimeReason = ''
+const JAVA = process.platform === 'win32' ? 'java.exe' : 'java'
 
 
 function settingsFile() {
@@ -70,7 +76,7 @@ function writeDesktopSettings(patch) {
   current.confirmBeforeQuit = current.confirmBeforeQuit !== false
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
   fs.writeFileSync(settingsFile(), JSON.stringify(current, null, 2), 'utf8')
-  app.setLoginItemSettings({ openAtLogin: !!current.startOnLogin })
+  if (process.platform !== 'linux') app.setLoginItemSettings({ openAtLogin: !!current.startOnLogin })
   return current
 }
 
@@ -194,8 +200,8 @@ function startBackend() {
   if (app.isPackaged) writeBackendLog(modelRuntime ? '[launcher] LangGraph ready\n' : `[launcher] Java compatibility: ${modelRuntimeReason}\n`)
 
   const javaExecutable = app.isPackaged
-    ? resourcePath('jre', 'bin', 'java.exe')
-    : (process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java.exe') : 'java')
+    ? resourcePath('jre', 'bin', JAVA)
+    : (process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', JAVA) : 'java')
   const jarPath = resourcePath('backend', 'aibot-agent-server.jar')
 
   if (app.isPackaged && (!fs.existsSync(javaExecutable) || !fs.existsSync(jarPath))) {
@@ -212,7 +218,7 @@ function startBackend() {
   ], {
     windowsHide: true,
     env: {
-      ...(app.isPackaged ? backendRuntimeEnv(process.env, modelRuntime) : process.env),
+      ...backendOfficeEnv(app.isPackaged ? backendRuntimeEnv(process.env, modelRuntime) : process.env, officeRuntime),
       AIBOT_DATA_DIR: dataDir,
       SERVER_PORT: String(PORT),
       JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
@@ -283,7 +289,8 @@ function openSettingsFromTray() {
 }
 
 function appIconPath() {
-  return app.isPackaged ? resourcePath('aibot.ico') : resourcePath('assets', 'aibot-app-icon.ico')
+  if (process.platform === 'win32') return app.isPackaged ? resourcePath('aibot.ico') : resourcePath('assets', 'aibot-app-icon.ico')
+  return app.isPackaged ? resourcePath('aibot-tray.png') : resourcePath('assets','aibot-tray.png')
 }
 
 function requestQuit() {
@@ -319,9 +326,8 @@ function requestQuit() {
 function setTrayMenu() {
   if (!tray) return
   tray.setToolTip(modelRuntimeReason ? 'AIBOT Agent · 运行时异常或兼容模式' : 'AIBOT Agent')
-  const modeItems = modelRuntimeReason ? [
-    { label: modelRuntimeReason, enabled: false }, { type: 'separator' }
-  ] : []
+  const reasons = [modelRuntimeReason, officeRuntimeReason].filter(Boolean)
+  const modeItems = reasons.length ? [...reasons.map(label=>({label,enabled:false})),{type:'separator'}] : []
   tray.setContextMenu(Menu.buildFromTemplate([
     ...modeItems,
     { label: '打开 AIBOT Agent', click: showWindow },
@@ -331,14 +337,43 @@ function setTrayMenu() {
   ]))
 }
 
+async function startOfficeRuntime() {
+  const root = app.isPackaged ? resourcePath('office') : path.resolve(__dirname,'..','office-workstation')
+  if (!fs.existsSync(path.join(root,'app','main.py'))) return
+  const bundled = process.platform==='win32' ? path.join(root,'python','python.exe') : path.join(root,'python','bin','python3')
+  if (app.isPackaged && !fs.existsSync(bundled)) {
+    officeRuntimeReason = '办公运行时未随此安装包提供'
+    return
+  }
+  const python = app.isPackaged ? bundled : process.env.AIBOT_OFFICE_PYTHON || (process.platform==='win32'?'python':'python3')
+  const script = app.isPackaged ? path.join(root,'office-launcher.py') : path.join(__dirname,'office-launcher.py')
+  const dataDir = path.join(app.getPath('userData'),'data','office')
+  try {
+    officeVault = await openVaultBroker(createVault(path.join(app.getPath('userData'),'office-model-credentials'),safeStorage)).catch(()=>null)
+    officeRuntime = await startOffice({python,script,root,dataDir,vault:officeVault,nodeExecutable:process.execPath,onExit(){
+      if(isQuitting)return
+      officeRuntimeReason='办公运行时已停止，请重启应用'
+      setTrayMenu()
+    }})
+  } catch {
+    officeVault?.close()
+    officeVault=null
+    officeRuntimeReason='办公运行时启动失败，请检查完整安装包'
+  }
+}
+
 async function startPackagedRuntime() {
   if (!app.isPackaged) return
   if (process.env.AIBOT_DESKTOP_DISABLE_LANGGRAPH === '1') {
     modelRuntimeReason = '已手动启用 Java 兼容模式'
     return
   }
-  const python = resourcePath('langgraph', 'python.exe')
-  const script = resourcePath('langgraph', 'runtime-launcher.py')
+  let python = process.platform==='win32' ? resourcePath('langgraph', 'python.exe') : resourcePath('langgraph','bin','python3')
+  let script = resourcePath('langgraph', 'runtime-launcher.py')
+  if (!fs.existsSync(python)) {
+    python = process.platform==='win32' ? resourcePath('office','python','python.exe') : resourcePath('office','python','bin','python3')
+    script = resourcePath('office','agent-runtime','runtime-launcher.py')
+  }
   if (!fs.existsSync(python) || !fs.existsSync(script)) {
     modelRuntimeReason = '安装包缺少 LangGraph，已启用 Java 兼容模式'
     return
@@ -399,7 +434,7 @@ function createWindow() {
   mainWindow.on('close', event => {
     if (isQuitting) return
     const settings = readDesktopSettings()
-    if (settings.closeToTray) {
+    if (settings.closeToTray && tray) {
       event.preventDefault()
       mainWindow.hide()
       return
@@ -427,13 +462,13 @@ function createWindow() {
 
 app.whenReady().then(async () => {
   try {
-    createTray()
+    try { createTray() } catch { tray = null }
     if (process.env.AIBOT_DEV_SERVER === '1' && !app.isPackaged) {
       createWindow()
       mainWindow.loadURL('http://127.0.0.1:5173')
       return
     }
-    await startPackagedRuntime()
+    await Promise.all([startPackagedRuntime(), startOfficeRuntime()])
     if (isQuitting) return
     setTrayMenu()
     startBackend()
@@ -462,9 +497,11 @@ app.on('before-quit', () => {
     backendProcess.kill()
   }
   modelRuntime?.stop()
+  officeRuntime?.stop()
+  officeVault?.close()
   backendLog?.end()
 })
 
 app.on('window-all-closed', () => {
-  // The process remains alive in the Windows notification area until the user exits explicitly.
+  if (!tray && process.platform !== 'darwin') app.quit()
 })

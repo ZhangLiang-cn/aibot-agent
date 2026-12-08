@@ -1,0 +1,79 @@
+{
+  "name": "aibot-gongwen-expert-xqrm",
+  "version": "1.0.4",
+  "description": "AIBOT Expert for formal Chinese government documents: statutory genres, drafting, review, fact checks and DOCX export.",
+  "author": {
+    "name": "AIBOT",
+    "email": "replace-me@example.com"
+  },
+  "agents": [
+    "./agents/aibot-gongwen-expert-xqrm.md"
+  ],
+  "skills": [
+    "./skills/aibot-gongwen-core-xqrm"
+  ],
+  "expertType": "agent",
+  "agentName": "aibot-gongwen-expert-xqrm",
+  "displayName": {
+    "zh": "政务公文专家",
+    "en": "Government Document Expert"
+  },
+  "profession": {
+    "zh": "公文助手专业版",
+    "en": "Official Document Pro"
+  },
+  "displayDescription": {
+    "zh": "面向党政机关正式公文起草与审核，涵盖通知、请示、报告、批复、函等15种法定公文，提供文种判定、内容审校、行文关系核查和Word成稿。",
+    "en": "Draft and review 15 statutory Chinese official-document genres, verify document direction and export Word drafts."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "06-ContentCreative",
+  "defaultInitPrompt": {
+    "zh": "起草《某市人民政府办公室关于开展安全生产专项检查工作的通知》，明确主送机关、检查范围、工作要求及报送事项。",
+    "en": "Draft a formal government notice on a safety inspection campaign."
+  },
+  "plugin": "aibot-gongwen-expert-xqrm",
+  "keywords": [
+    "公文助手专业版",
+    "党政机关公文",
+    "正式公文",
+    "通知",
+    "报告",
+    "请示",
+    "批复",
+    "函",
+    "决定",
+    "通报",
+    "公文审校",
+    "Word导出"
+  ],
+  "license": "MIT",
+  "tags": [
+    {
+      "zh": "正式公文",
+      "en": "Statutory Official Documents"
+    },
+    {
+      "zh": "起草审校",
+      "en": "Drafting and Review"
+    },
+    {
+      "zh": "Word成稿",
+      "en": "Word Document Export"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "起草《某市人民政府办公室关于开展安全生产专项检查工作的通知》，明确主送机关、检查范围、工作要求及报送事项。",
+      "en": "Draft a formal government notice on a safety inspection campaign."
+    },
+    {
+      "zh": "拟写《某区人民政府关于年度重点工作推进情况的报告》，按上行文口径组织进展、问题及下一步措施。",
+      "en": "Draft a formal upward government report on annual priority work."
+    },
+    {
+      "zh": "审校《某局关于申请专项工作经费的请示》，重点核对一文一事、主送机关、请示事项及结语。",
+      "en": "Review a formal funding approval request for proper document direction and content."
+    }
+  ]
+}

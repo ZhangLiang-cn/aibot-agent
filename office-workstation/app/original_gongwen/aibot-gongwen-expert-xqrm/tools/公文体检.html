@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公文助手专业版｜离线体检</title><style>
+:root{--ink:#15393b;--accent:#0b8b8a;--gold:#bb8644;--light:#f5f9f7;--stroke:#d4e4e0;--muted:#617877}*{box-sizing:border-box}body{margin:0;font:16px/1.7 system-ui,"Microsoft Yahei",sans-serif;background:linear-gradient(145deg,#e3f2ee,#fdfdfb 55%,#e8f6f7);color:var(--ink);min-height:100vh}main{max-width:1130px;margin:auto;padding:28px 20px 65px}.hero{background:linear-gradient(113deg,#fff,#effaf5);border:1px solid var(--stroke);border-radius:24px;padding:27px 32px;box-shadow:0 12px 55px #0d594219}.eyebrow{letter-spacing:4px;font-weight:700;color:var(--accent);font-size:13px}.hero h1{font-size:32px;margin:7px 0 4px}.hero p{color:var(--muted);margin:0}.layout{display:grid;grid-template-columns:minmax(340px,1.15fr) minmax(320px,1fr);gap:18px;margin-top:22px}.panel{background:#ffffffdd;border:1px solid var(--stroke);border-radius:20px;padding:22px;box-shadow:0 12px 30px #205d4810}h2{font-size:19px;margin:0 0 14px}textarea{width:100%;min-height:330px;resize:vertical;padding:15px;font-size:15px;line-height:1.7;border:1px solid #a8ccc5;border-radius:12px;outline-color:var(--accent);background:#fbfdfb;color:var(--ink)}label{display:block;font-size:13px;color:var(--muted);font-weight:700;margin:10px 0 5px}select,input{background:#fff;border:1px solid #a6c5c0;padding:12px;border-radius:10px;width:100%;font-size:15px;color:var(--ink)}button{background:var(--accent);border:0;color:white;font-size:15px;font-weight:700;padding:12px 18px;border-radius:11px;cursor:pointer}button.secondary{background:#e5f2ef;color:#186863}button:focus-visible{outline:3px solid #e6bc69}.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.statrow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#eaf7f1;padding:12px;border-radius:13px}.stat b{display:block;font-size:24px}.stat small{color:var(--muted)}table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;padding:7px 5px;border-bottom:1px solid #e2ece9}th{color:var(--muted)}.warn{margin:8px 0;padding:12px;border-left:4px solid var(--gold);background:#fdf5e8;border-radius:7px}.warn.p0{border-color:#bd5040;background:#fff1ec}.warn.p1{border-color:#c18b31}.warn.p2{border-color:#219c9c;background:#e9faf8}.sub{color:var(--muted);font-size:13px}.hidden{display:none}.wide{grid-column:1 / -1}.label{display:inline-block;background:#e3f2ed;color:#166d66;border-radius:40px;padding:2px 9px;font-size:12px;margin-left:7px}pre{white-space:pre-wrap}footer{font-size:12px;color:var(--muted);text-align:center;margin-top:28px}@media(max-width:850px){.layout{grid-template-columns:1fr}.hero h1{font-size:25px}}  
+</style></head>
+<body><main><section class="hero"><div class="eyebrow">AIBOT · DOCUMENT INTELLIGENCE</div><h1>公文助手专业版 <span class="label">本地离线体检</span></h1><p>七文体识别 · 结构参数 · 句式提示 · 风险待核。所有分析在本页本地运行，不连接外部服务。</p></section>
+<div class="layout"><section class="panel"><h2>01 · 输入稿件</h2><label for="genre">目标文种</label><select id="genre"><option value="">自动判断（仅供参考）</option></select><label for="file">载入 UTF-8 文本或 Markdown（可选）</label><input id="file" type="file" accept=".txt,.md,text/plain,text/markdown"><label for="draft">稿件正文</label><textarea id="draft" placeholder="在这里粘贴原文……（包含标题和编号）"></textarea><div class="btnrow"><button id="analyze">分析文稿</button><button id="sample" class="secondary">填入演示稿</button><button id="clear" class="secondary">清空</button></div><p class="sub">页面不上传任何数据。只做编辑学数值提醒，不具备事实真实性和法规审核功能。</p></section>
+<section class="panel" id="result"><h2>02 · 体检结果</h2><p class="sub">输入文稿后点击“分析文稿”。短片段的篇幅指标不可靠，正式稿件建议全篇检查。</p><div id="out"></div><div class="btnrow hidden" id="downloadbar"><button id="export" class="secondary">导出 JSON 结果</button><button id="copy" class="secondary">复制报告摘要</button></div></section>
+<section class="panel wide"><h2>指标如何理解</h2><p>相同题材也可能属于不同文体。文字长度、结构编号、顿号、句长仅用于发现问题，不能证明文章优秀、事实准确或“不是AI写的”。P0 是待核事实或文体族冲突；P1 是逻辑结构；P2 是语言与节奏。正式对外材料仍须人工核稿。</p></section></div><footer>公文助手专业版 · Independent implementation · No external dependencies</footer></main>
+<script>
+// 独立研发的公文材料检查引擎（纯函数，无网络、无第三方依赖）
+// 所有区间为编辑启发值，不是任何第三方语料统计复现。
+const DEFAULT_PROFILES = {"调研报告":{"family":"公文","length":[2300,4400],"sentence":[40,72],"h1":[2,5],"h2":[3,15],"h3":[0,4],"enumerations":[1,15],"dunhaoPerK":[12,34],"must":[0,5],"require":[10,45],"suggest":[1,12]},"领导讲话":{"family":"公文","length":[2200,4800],"sentence":[38,78],"h1":[2,5],"h2":[2,12],"h3":[0,3],"enumerations":[1,12],"dunhaoPerK":[12,36],"must":[0,6],"require":[15,65],"suggest":[0,9]},"工作意见":{"family":"公文","length":[2000,4600],"sentence":[37,78],"h1":[3,7],"h2":[5,20],"h3":[0,5],"enumerations":[0,8],"dunhaoPerK":[15,40],"must":[0,8],"require":[10,70],"suggest":[0,8]},"经验材料":{"family":"公文","length":[1900,4800],"sentence":[38,78],"h1":[2,5],"h2":[0,12],"h3":[0,6],"enumerations":[1,13],"dunhaoPerK":[10,32],"must":[0,6],"require":[6,42],"suggest":[0,10]},"工作方案":{"family":"公文","length":[1700,5200],"sentence":[34,78],"h1":[3,8],"h2":[4,17],"h3":[0,22],"enumerations":[0,8],"dunhaoPerK":[9,34],"must":[0,10],"require":[8,48],"suggest":[0,12]},"经验总结":{"family":"公文","length":[1700,3600],"sentence":[38,88],"h1":[2,5],"h2":[0,11],"h3":[0,4],"enumerations":[0,12],"dunhaoPerK":[12,40],"must":[0,5],"require":[4,38],"suggest":[0,6]},"党建短材料":{"family":"基层短文","length":[650,1600],"sentence":[28,76],"h1":[0,1],"h2":[0,2],"h3":[0,1],"enumerations":[0,3],"dunhaoPerK":[8,38],"must":[0,3],"require":[0,12],"suggest":[0,6]}};
+const METRICS = {
+  length:'可见文字数', sentence:'平均句长', h1:'一级编号数',h2:'二级编号数',h3:'三级编号数',
+  enumerations:'分点标记',dunhaoPerK:'每千字顿号数',must:'强约束词',require:'工作要求词',suggest:'建议词'
+};
+function count(text, pattern) { return (text.match(pattern)||[]).length; }
+function stripFormatting(source) {
+  return String(source||'').replace(/^---\s*\n[\s\S]*?\n---\s*\n/,'')
+    .replace(/```[\s\S]*?```/g,'').replace(/`[^`]*`/g,'')
+    .replace(/^\s*#{1,6}\s+/gm,'').replace(/\*\*/g,'').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1');
+}
+function extractText(source) {
+  const lines=stripFormatting(source).split(/\r?\n/);
+  const heads={h1:0,h2:0,h3:0};
+  const words=[];
+  for (const line of lines) {
+    const t=line.trim(); if(!t) continue;
+    if(/^[一二三四五六七八九十百]{1,4}[、．.]\s*\S/.test(t)) heads.h1++;
+    else if(/^[（(][一二三四五六七八九十百]{1,4}[）)]\s*\S/.test(t)) heads.h2++;
+    else if(/^(?:\d{1,2}[.．、]|[（(]\d{1,2}[)）])\s*\S/.test(t)) heads.h3++;
+    words.push(t);
+  }
+  return {heads,body:words.join('\n'),paragraphs:words.length};
+}
+function calculate(source){
+  const {heads,body,paragraphs}=extractText(source);
+  const characters=Array.from(body.matchAll(/[\p{Script=Han}A-Za-z0-9]/gu)).length;
+  const sentences=body.split(/[。！？!?；;]+/u).map(s=>s.trim()).filter(s=>s.length>0);
+  const lengths=sentences.map(s=>Array.from(s.matchAll(/[\p{Script=Han}A-Za-z0-9]/gu)).length);
+  const avg=lengths.length?lengths.reduce((a,b)=>a+b,0)/lengths.length:0;
+  const max=lengths.length?Math.max(...lengths):0;
+  const quotes=[...body.matchAll(/[“「『]([^”」』\n]+)[”」』]/gu)].map(x=>x[1]);
+  const aliases=body.match(/【(?:待补|待核对)[^】]*】/g)||[];
+  const noCommon=text=>count(body,text);
+  const stats={
+    length:characters,sentence:+avg.toFixed(1),sentenceCount:sentences.length,maxSentence:max,
+    h1:heads.h1,h2:heads.h2,h3:heads.h3,paragraphs,
+    enumerations:count(body,/(?:一是|二是|三是|四是|五是|六是|首先|其次|再次)/g),
+    dunhaoPerK:characters?+(count(body,/、/g)*1000/characters).toFixed(1):0,
+    must:count(body,/(?:必须|应当|不得|严禁|一律禁止)/g),
+    require:count(body,/(?:确保|切实|压实|严格落实|加强|推进|做好|落实到位)/g),
+    suggest:count(body,/(?:建议|宜|可考虑|可以探索|有必要)/g),
+    percentage:count(body,/(?:\d+(?:\.\d+)?\s*[%％]|百分之[零一二三四五六七八九十百千万两\d]+)/g),
+    dunhao:count(body,/、/g),colon:count(body,/：/g),dash:count(body,/——|—/g),
+    shortQuotes:quotes.filter(x=>x.length<=15).length,longQuotes:quotes.filter(x=>x.length>=20).length,
+    placeholders:aliases.length, filler:count(body,/(?:高度重视|持续深化|凝心聚力|赋能发展|全面提升|形成合力|提质增效|扎实推进|筑牢根基|精准发力)/g)
+  };
+  return stats;
+}
+const FIELDS=['length','sentence','h1','h2','h3','enumerations','dunhaoPerK','must','require','suggest'];
+function deviation(value,range){
+  const [min,max]=range;
+  if(value>=min&&value<=max) return 0;
+  const w=Math.max(1,max-min);
+  return Math.min(3,(value<min?min-value:value-max)/w);
+}
+function compare(stats,genre) {
+ const p=DEFAULT_PROFILES[genre];
+ if(!p) throw new Error('不支持的文体：'+genre);
+ const ref={};const weights={length:1.3,sentence:1,h1:2.8,h2:1.3,h3:.9,enumerations:.7,dunhaoPerK:1,must:.4,require:.6,suggest:.3};
+ let sum=0,allWeight=0;
+ for(const k of FIELDS) {
+   const actual=stats[k],range=p[k],distance=deviation(actual,range);
+   ref[k]={name:METRICS[k],value:actual,range,within:distance===0,distance:+distance.toFixed(3)};
+   sum+=weights[k]*distance;allWeight+=weights[k];
+ }
+ return {genre,family:p.family,distance:+(sum/allWeight).toFixed(3),compare:ref};
+}
+function match(stats){
+ return Object.keys(DEFAULT_PROFILES).map(name=>compare(stats,name))
+   .sort((a,b)=>a.distance-b.distance).map((r,i)=>({rank:i+1,genre:r.genre,distance:r.distance,family:r.family}));
+}
+function analyze(source,genre=''){ 
+ const stats=calculate(source);
+ const ranking=match(stats);
+ const selected=genre||ranking[0].genre;
+ if(!DEFAULT_PROFILES[selected]) throw new Error('未收录文种：'+selected+'；可用文种为 '+Object.keys(DEFAULT_PROFILES).join('、'));
+ const comparison=compare(stats,selected);
+ const warnings=[];
+ if(stats.length<180) warnings.push({level:'info',code:'SHORT_EXCERPT',message:'原文较短，统计易受波动影响；建议整篇检查，片段不宜按篇幅区间验收。'});
+ else {
+   if(selected==='党建短材料' && stats.h1>=3 && stats.length<1900) warnings.push({level:'P0',code:'FAMILY_CONFLICT',message:'短篇基层材料出现多层一级编号，可能将党建短文错误写成长篇工作材料。请复核文体定位。'});
+   if(selected!=='党建短材料' && stats.length<1300 && stats.h1===0 && stats.paragraphs>=3) warnings.push({level:'P0',code:'FAMILY_CONFLICT',message:'该文体通常需要完整层级，但文章是短篇无一级编号结构。建议复核是否应归为党建短材料。'});
+   if(!comparison.compare.h1.within) warnings.push({level:'P1',code:'HEADINGS',message:'一级编号结构与所选文体的编辑参考区间不同。先核对篇章意图，勿机械补标题。'});
+   if(!comparison.compare.length.within) warnings.push({level:'P2',code:'LENGTH',message:'文字量与当前编辑参考区间不同；用户指定篇幅优先。'});
+   if(!comparison.compare.sentence.within) warnings.push({level:'P2',code:'RHYTHM',message:'平均句长偏离提醒区间，可人工检查句子节奏。'});
+   if(!comparison.compare.dunhaoPerK.within) warnings.push({level:'P2',code:'PARALLEL',message:'并列顿号使用量偏离提醒区间；应以逻辑清晰为先。'});
+ }
+ if(stats.placeholders) warnings.push({level:'P0',code:'PLACEHOLDERS',message:'存在 '+stats.placeholders+' 处【待补/待核对】，正式报送前必须处理。'});
+ if(stats.filler>=3) warnings.push({level:'P2',code:'FORMULAIC',message:'检测到 '+stats.filler+' 处常见套话词组，请核查各处是否承载可执行信息；不能据此断定由AI生成。'});
+ if(stats.dash>2) warnings.push({level:'P2',code:'DASH',message:'破折号使用较多，考虑是否在做不必要的修辞停顿。'});
+ return {engine:'AIBOT-Gongwen-Audit-v1',method:'independent-editorial-heuristics',selectedGenre:selected,metrics:stats,comparison,genreMatch:ranking,warnings,
+   note:'数值提醒不代表公文质量评分；未进行事实、法规、保密或来源有效性验证。'};
+}
+let last=null;const el=id=>document.getElementById(id);
+for(const g of Object.keys(DEFAULT_PROFILES)){const opt=document.createElement('option');opt.value=g;opt.textContent=g;el('genre').appendChild(opt)}
+const escapeHtml=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+el('file').addEventListener('change',async ev=>{let f=ev.target.files?.[0];if(f){el('draft').value=await f.text();ev.target.value='';}});
+el('clear').onclick=()=>{el('draft').value='';el('out').textContent='';el('downloadbar').classList.add('hidden');last=null;};
+el('sample').onclick=()=>{el('genre').value='工作方案';el('draft').value='关于完善高频咨询流程的工作方案\n\n一、工作目标\n针对重复解释导致办理效率不稳定的问题，拟开展一轮流程核对。\n\n二、重点任务\n（一）核清业务规则\n1. 由【待补：牵头单位】汇总窗口争议问题，逐项补充来源。\n2. 请业务主管岗位确认办事入口和材料清单。\n\n（二）形成处置记录\n对暂时无法统一的事项，保留核对意见，等待二次复核。\n\n三、工作安排\n具体时间为【待补：完成时限】。没有事实证据时，不应宣称办理效率已显著提升。';};
+el('analyze').onclick=()=>{try{const txt=el('draft').value;if(!txt.trim())return alert('请先输入稿件');last=analyze(txt,el('genre').value);
+const m=last.metrics,c=last.comparison;
+let html=`<div class="statrow"><div class="stat"><b>${m.length}</b><small>可见字数</small></div><div class="stat"><b>${m.sentence}</b><small>平均句长</small></div><div class="stat"><b>${m.h1}/${m.h2}/${m.h3}</b><small>三层标题数</small></div></div><p><strong>选择文种：</strong>${escapeHtml(last.selectedGenre)}</p>`;
+html+=`<p class="sub">候选文体：${last.genreMatch.slice(0,3).map(x=>escapeHtml(x.genre)+'（偏差 '+x.distance+'）').join(' · ')}</p>`;
+html+='<table><thead><tr><th>指标</th><th>实测</th><th>编辑参考</th></tr></thead><tbody>';
+for(const v of Object.values(c.compare)) html+=`<tr><td>${escapeHtml(v.name)}</td><td>${v.value}${v.within?'':' ⚠'}</td><td>${v.range[0]}–${v.range[1]}</td></tr>`;
+html+='</tbody></table><h2 style="margin-top:19px">审稿提示</h2>';
+if(!last.warnings.length)html+='<p>未触发规则提醒，但仍需核对事实、口径、保密要求。</p>';
+else for(const w of last.warnings)html+=`<div class="warn ${w.level==='P0'?'p0':w.level==='P1'?'p1':'p2'}"><strong>${escapeHtml(w.level)}</strong> · ${escapeHtml(w.message)}</div>`;
+html+='<p class="sub">'+escapeHtml(last.note)+'</p>';
+el('out').innerHTML=html;el('downloadbar').classList.remove('hidden');}catch(e){alert('分析失败：'+e.message)}};
+el('export').onclick=()=>{if(!last)return;const b=new Blob([JSON.stringify(last,null,2)],{type:'application/json;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='公文体检结果.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2500)};
+el('copy').onclick=async()=>{if(!last)return;const txt=`文种：${last.selectedGenre}\n字数：${last.metrics.length}\n平均句长：${last.metrics.sentence}\n标题：${last.metrics.h1}/${last.metrics.h2}/${last.metrics.h3}\n`+last.warnings.map(w=>`[${w.level}] ${w.message}`).join('\n');try{await navigator.clipboard.writeText(txt);alert('报告摘要已复制')}catch(e){prompt('复制以下摘要',txt)}};
+</script></body></html>

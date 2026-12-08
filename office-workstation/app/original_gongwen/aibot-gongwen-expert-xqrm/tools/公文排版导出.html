@@ -1,0 +1,117 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>公文助手专业版 · 仿宋加粗 Word 导出</title><style>
+:root{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;color:#243244;background:#f3f5f8}*{box-sizing:border-box}body{margin:0}main{max-width:1020px;margin:38px auto;padding:28px;background:white;border-radius:16px;box-shadow:0 10px 30px #26334a12}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e6eaf0;padding-bottom:14px}h1{font-size:24px;margin:0}.sub{color:#667187;font-size:14px}p{line-height:1.6}.note{background:#f2f7fa;padding:12px 16px;border-left:4px solid #497b85;border-radius:8px}textarea{width:100%;height:390px;border:1px solid #c5cdd8;border-radius:10px;font:15px/1.9 "FangSong","仿宋",serif;padding:16px;resize:vertical}input{padding:10px 12px;border:1px solid #c5cdd8;border-radius:7px;font-size:14px;max-width:350px;width:100%}.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}button{border:0;padding:12px 24px;background:#234f61;color:white;border-radius:8px;font-size:15px;cursor:pointer}button:hover{background:#1b404e}#status{color:#4b6671;font-size:13px}.note strong{color:#243244}label{font-weight:600;font-size:14px}footer{padding-top:20px;color:#89929c;font-size:12px}</style></head><body><main><header><h1>公文助手专业版 · Word 导出</h1><div class="sub">AIBOT · 离线工具</div></header><p class="note">正文、主标题、各级标题、表格均设置为 <strong>仿宋 / 黑色 / 加粗</strong>；A4 纸张，正文 16pt、首行缩进两个汉字。不会上传输入内容，无需安装额外程序。</p><p><label for="filename">导出文件名：</label> <input id="filename" value="公文成稿.docx"></p><p><label for="article">粘贴稿件：</label></p><textarea id="article" placeholder="# 关于业务协同机制优化的工作方案
+
+一、总体要求
+围绕实际业务事项明确责任...
+
+（一）完善问题清单
+建立问题受理、分办、核查和销号闭环。"></textarea><div class="actions"><button id="export">导出 Word（DOCX）</button><button id="sample" type="button" style="background:#647b86">填入演示稿</button><span id="status" aria-live="polite"></span></div><footer>字体能否以仿宋显示取决于打开文档的设备是否安装该字体；Word 文件的字体属性始终写为仿宋。</footer></main><script>
+/* AIBOT Gongwen DOCX creator - dependency-free Open XML package implementation.
+   Stores Unicode text as XML, all paragraphs including body in black bold FangSong. */
+function xmlEsc(v) { return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'); }
+function plain(v) { return String(v).replace(/\*\*/g,'').replace(/__(.*?)__/g,'$1').replace(/`/g,'').trim(); }
+function blocksFromMarkdown(source) {
+  const lines=String(source).replace(/\r\n?/g,'\n').replace(/^\uFEFF/,'').split('\n');
+  let blocks=[]; let hasTitle=false;let insideTable=false;
+  for(let i=0;i<lines.length;i++) {
+    let raw=lines[i].trim();
+    if(!raw) {insideTable=false;continue;}
+    if(/^\|.*\|$/.test(raw)) {
+      const vals=raw.slice(1,-1).split('|').map(x=>plain(x));
+      if(vals.every(x=>/^:?-{3,}:?$/.test(x.replace(/\s/g,'')))) continue;
+      blocks.push({kind:'tableRow',cells:vals,header:!insideTable});insideTable=true;continue;
+    }
+    insideTable=false;
+    const markdown=/^(#{1,4})\s+(.+)$/.exec(raw);
+    let value=plain(markdown?markdown[2]:raw);
+    if(!value) continue;
+    let kind;
+    if(!hasTitle) {kind='title';hasTitle=true;}
+    else if(markdown) {kind=['title','heading1','heading2','heading3'][Math.min(markdown[1].length-1,3)]||'heading3'; if(kind==='title')kind='heading1';}
+    else if(/^[一二三四五六七八九十百]+[、．.]/.test(value)) kind='heading1';
+    else if(/^[（(][一二三四五六七八九十百]+[)）]/.test(value)) kind='heading2';
+    else if(/^\d+[.、．]\s*[^\d\s]/.test(value)) kind='heading3';
+    else if(/^【[^】]{1,28}】$/.test(value)) kind='heading2';
+    else kind='body';
+    blocks.push({kind,value});
+  }
+  return blocks;
+}
+function rPr(sz) {return `<w:rPr><w:rFonts w:ascii="FangSong" w:hAnsi="FangSong" w:eastAsia="仿宋" w:cs="FangSong"/><w:b/><w:bCs/><w:color w:val="000000"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr>`;}
+function run(v,size=32) {return `<w:r>${rPr(size)}<w:t xml:space="preserve">${xmlEsc(v)}</w:t></w:r>`;}
+function makeParagraph(b) {
+  const k=b.kind;
+  const body=k==='body';
+  const sz=k==='title'?44:32;
+  const align=k==='title'?'center':'left';
+  const before=k==='heading1'?200:k==='heading2'?120:k==='title'?260:0;
+  const after=k==='title'?300:k==='heading1'?120:k==='heading2'?90:70;
+  const first=body?640:0;
+  const props=`<w:pPr><w:jc w:val="${align}"/><w:spacing w:before="${before}" w:after="${after}" w:line="360" w:lineRule="auto"/>`+(first?`<w:ind w:firstLine="${first}"/>`:'')+`<w:keepLines/>${!body?'<w:keepNext/>':''}</w:pPr>`;
+  return `<w:p>${props}${run(b.value,sz)}</w:p>`;
+}
+function makeCell(v) {
+  const p=`<w:p><w:pPr><w:spacing w:before="60" w:after="60" w:line="360" w:lineRule="auto"/></w:pPr>${run(v,28)}</w:p>`;
+  return `<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/><w:tcMar><w:top w:w="90" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tcMar></w:tcPr>${p}</w:tc>`;
+}
+function makeTable(rows) {
+  let count=Math.max(1,...rows.map(r=>r.cells.length));
+  let widths=Array(count).fill(Math.floor(9000/count));
+  return `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="6"/><w:left w:val="single" w:sz="6"/><w:bottom w:val="single" w:sz="6"/><w:right w:val="single" w:sz="6"/><w:insideH w:val="single" w:sz="6"/><w:insideV w:val="single" w:sz="6"/></w:tblBorders></w:tblPr><w:tblGrid>${widths.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows.map(r=>`<w:tr>${Array.from({length:count},(_,i)=>makeCell(r.cells[i]||'')).join('')}</w:tr>`).join('')}</w:tbl>`;
+}
+function makeDocument(blocks) {
+  let body='';
+  for(let i=0;i<blocks.length;){
+    if(blocks[i].kind==='tableRow') {
+      let rows=[];while(i<blocks.length && blocks[i].kind==='tableRow')rows.push(blocks[i++]);
+      body+=makeTable(rows);
+    } else body+=makeParagraph(blocks[i++]);
+  }
+  body+=`<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`;
+}
+function makeStyles() {
+ let normal=`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr>${rPr(32)}</w:style>`;
+ return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault>${rPr(32)}</w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>${normal}</w:styles>`;
+}
+function contentFiles(md){
+ const bl=blocksFromMarkdown(md);
+ if(!bl.length) throw Error('稿件为空，请提供正文内容');
+ return {
+  '[Content_Types].xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`,
+  '_rels/.rels':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`,
+  'word/_rels/document.xml.rels':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+  'word/styles.xml':makeStyles(),
+  'word/document.xml':makeDocument(bl),
+  'docProps/core.xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>AIBOT</dc:creator><cp:lastModifiedBy>AIBOT</cp:lastModifiedBy><dc:title>公文助手专业版文档</dc:title></cp:coreProperties>`,
+  'docProps/app.xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>AIBOT Document Exporter</Application></Properties>`
+ };
+}
+const utf8=new TextEncoder();
+let crcTable=null;
+function crc32(arr){
+ if(!crcTable){crcTable=Array.from({length:256},(_,i)=>{let v=i;for(let j=0;j<8;j++)v=v&1?0xEDB88320^(v>>>1):v>>>1;return v>>>0;});}
+ let c=0xffffffff;for(const b of arr)c=crcTable[(c^b)&255]^(c>>>8);return(c^0xffffffff)>>>0;
+}
+function u16(n){return [n&255,(n>>>8)&255];}
+function u32(n){return[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];}
+function concatChunks(chunks){let len=chunks.reduce((n,c)=>n+c.length,0);let result=new Uint8Array(len),pos=0;for(let c of chunks){result.set(c,pos);pos+=c.length;}return result;}
+function makeZip(files){
+ let local=[], central=[], offset=0, count=0;
+ for(const [filename,content] of Object.entries(files)){
+  const name=utf8.encode(filename), data=utf8.encode(content), crc=crc32(data), length=data.length;
+  // Standard ZIP STORE; UTF-8 flag bit 11 enables Unicode entry names.
+  const localHeader=Uint8Array.from([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(length),...u32(length),...u16(name.length),...u16(0)]);
+  const centralHeader=Uint8Array.from([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(length),...u32(length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset)]);
+  local.push(localHeader,name,data); central.push(centralHeader,name);
+  offset+=localHeader.length+name.length+data.length; count++;
+ }
+ const center=concatChunks(central),tail=Uint8Array.from([...u32(0x06054b50),...u16(0),...u16(0),...u16(count),...u16(count),...u32(center.length),...u32(offset),...u16(0)]);
+ return concatChunks([...local,center,tail]);
+}
+function createDocx(md){return makeZip(contentFiles(md));}
+window.aibotDocx={createDocx,blocksFromMarkdown};
+
+document.getElementById('sample').onclick=()=>{document.getElementById('article').value='# 关于业务协同机制优化的工作方案\n\n一、总体要求\n为进一步规范跨部门业务衔接，明确受理、分办、核对和闭环责任，提出如下工作安排。\n\n二、重点任务\n（一）完善问题清单\n由业务部门负责归集待核事项，按事项类型、责任部门和处理时限建立台账。\n（二）健全反馈机制\n经办岗位核对处理结果，对争议事项注明依据，并保留问题处理记录。\n\n三、组织保障\n1. 明确牵头责任\n结合工作分工制定核验清单，相关部门按职责提供材料。';};
+document.getElementById('export').onclick=()=>{const st=document.getElementById('status');try{let text=document.getElementById('article').value;let name=document.getElementById('filename').value.trim()||'公文成稿.docx';name=name.replace(/[\\/:*?"<>|]/g,'_');if(!name.toLowerCase().endsWith('.docx'))name+='.docx';let bytes=window.aibotDocx.createDocx(text);const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);st.textContent='已生成：'+name+'（'+bytes.length+' 字节）';}catch(e){st.textContent='导出失败：'+e.message;}};
+</script></body></html>

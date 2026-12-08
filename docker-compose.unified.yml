@@ -1,0 +1,76 @@
+# Local single-user AIBOT Agent Web deployment. Do not change the host IP to 0.0.0.0.
+name: aibot-agent-unified
+
+x-hardened: &hardened
+  restart: unless-stopped
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,mode=1777
+
+services:
+  netns:
+    <<: *hardened
+    image: busybox:1.37.0
+    command: ["tail", "-f", "/dev/null"]
+    user: "65534:65534"
+    ports:
+      - "127.0.0.1:${AIBOT_WEB_PORT:-8080}:8080"
+  langgraph:
+    <<: *hardened
+    build: {context: ., dockerfile: Dockerfile.unified, target: langgraph}
+    network_mode: "service:netns"
+    depends_on:
+      netns: {condition: service_started, restart: true}
+    environment:
+      AIBOT_LANGGRAPH_TOKEN: ${AIBOT_LANGGRAPH_TOKEN:?Generate a dedicated token; see docs/DEPLOY-UNIFIED.md}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8782/healthz', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+  office:
+    <<: *hardened
+    build: {context: ., dockerfile: Dockerfile.unified, target: office}
+    network_mode: "service:netns"
+    depends_on:
+      netns: {condition: service_started, restart: true}
+    environment:
+      AIBOT_WS_TOKEN: ${AIBOT_OFFICE_TOKEN:?Generate a separate office token; see docs/DEPLOY-UNIFIED.md}
+      HOME: /data
+    volumes: ["office-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; req=urllib.request.Request('http://127.0.0.1:8783/api/health',headers={'Authorization':'Bearer '+os.environ['AIBOT_WS_TOKEN']}); urllib.request.urlopen(req,timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 9
+      start_period: 25s
+  agent:
+    <<: *hardened
+    build: {context: ., dockerfile: Dockerfile.unified, target: agent}
+    network_mode: "service:netns"
+    depends_on:
+      netns: {condition: service_started, restart: true}
+      langgraph: {condition: service_healthy, restart: true}
+      office: {condition: service_healthy, restart: true}
+    environment:
+      SERVER_ADDRESS: "0.0.0.0"
+      SERVER_PORT: "8080"
+      AIBOT_LANGGRAPH_URL: http://127.0.0.1:8782
+      AIBOT_LANGGRAPH_TOKEN: ${AIBOT_LANGGRAPH_TOKEN:?Generate a dedicated token; see docs/DEPLOY-UNIFIED.md}
+      AIBOT_OFFICE_ORIGIN: http://127.0.0.1:8783
+      AIBOT_OFFICE_TOKEN: ${AIBOT_OFFICE_TOKEN:?Generate a separate office token; see docs/DEPLOY-UNIFIED.md}
+    volumes: ["agent-data:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "4", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 6s
+      retries: 9
+      start_period: 35s
+
+volumes:
+  agent-data:
+  office-data:

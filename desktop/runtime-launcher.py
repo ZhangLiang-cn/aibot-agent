@@ -9,7 +9,8 @@ import threading
 
 def main():
     # Do not import application modules from CWD or from the user's package path.
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    home = Path(__file__).resolve().parent
+    sys.path[:0] = [str(home), str(home.parent / 'deps')]
     token = os.environ.get("AIBOT_LANGGRAPH_TOKEN", "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", token):
         raise SystemExit("Runtime bootstrap credentials are missing")

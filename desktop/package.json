@@ -22,7 +22,10 @@
       "preload.cjs",
       "package.json",
       "window-options.cjs",
-      "langgraph-runtime.cjs"
+      "langgraph-runtime.cjs",
+      "office-runtime.cjs",
+      "credential_vault.cjs",
+      "office-launcher.py"
     ],
     "extraResources": [
       {

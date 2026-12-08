@@ -1,0 +1,10 @@
+.composer .composeFoot{min-height:42px}
+.ws-message-files{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 2px;max-width:100%;min-width:0}
+.chat .message .ws-file-chip{display:inline-flex;align-items:center;min-width:0;max-width:100%;gap:8px;border:1px solid var(--ws-edge,#dbe0e6);background:var(--ws-bg,#fafbfc);color:var(--ws-fg,#26292e);padding:7px 9px;border-radius:11px;text-align:left}
+.chat .message .ws-file-chip:hover:not(:disabled){border-color:var(--ws-blue,#7a9dd5)}
+.ws-file-chip>span:last-child{min-width:0;display:grid;gap:2px}
+.ws-file-chip strong{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:650}
+.ws-file-chip small{font-size:10px;color:var(--ws-sub,#5d6371)}
+.ws-file-mark{display:inline-grid;place-items:center;flex:0 0 23px;height:24px;border-radius:6px;background:#5277b31c;color:var(--ws-blue,#4671b5)}
+.deliverable .ws-file-chip strong{max-width:300px}
+@media(max-width:600px){.ws-file-chip strong,.deliverable .ws-file-chip strong{max-width:165px}}
