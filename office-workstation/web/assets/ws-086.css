@@ -22,3 +22,4 @@
 .ws-shared-file{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
 .ws-agent-export{border:1px solid #acc8f5;color:#295da7;background:#edf4ff;border-radius:7px;padding:.32rem .55rem;font-size:.75rem;cursor:pointer}
 .ws-agent-export:focus-visible{outline:2px solid #2374ee;outline-offset:2px}
+.embedded-aibot-office .accessAnchor{display:none}

@@ -37,6 +37,24 @@ def main():
                     "-r",str(office/"requirements.txt"),"-r",str(ROOT/"aibot-runtime"/"requirements.txt")],check=True)
     subprocess.run([str(interpreter),"-I","-B","-c",
                     "import sys; sys.path.insert(0, sys.argv[1]); import uvicorn, langgraph, pypdfium2",str(runtime/"deps")],check=True)
+    # A missing bundled OCR runtime must not produce a misleading desktop download.
+    code = r"""
+import sys, tempfile
+from pathlib import Path
+sys.path[:0] = [sys.argv[1], str(Path(sys.argv[1])/'deps')]
+from PIL import Image, ImageDraw, ImageFont
+from app import ocr_runtime
+assert ocr_runtime.available(), 'Packaged OCR models are missing'
+with tempfile.TemporaryDirectory() as tmp:
+    pdf = Path(tmp) / 'office-ocr.pdf'
+    page = Image.new('RGB', (1230, 510), 'white')
+    ImageDraw.Draw(page).text((75, 160), 'INVOICE NUMBER 8472',
+                              fill='black', font=ImageFont.load_default(size=76))
+    page.save(pdf, 'PDF', resolution=144)
+    result = ocr_runtime.extract(pdf, [0])
+    assert '8472' in result.get(0, ''), 'Bundled scanner did not retain the invoice code'
+"""
+    subprocess.run([str(interpreter),"-I","-B","-c",code,str(runtime)],cwd=runtime,check=True)
 
 if __name__=="__main__":
     main()

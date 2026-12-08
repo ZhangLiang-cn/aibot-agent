@@ -9,6 +9,7 @@ import json
 from threading import BoundedSemaphore
 
 BASE = Path(__file__).resolve().parents[1]
+DESKTOP_DEPS = BASE / 'deps'
 PACKAGED = BASE / ('document-center-ocr' if os.name == 'nt' else 'deps')
 DEVELOPMENT = BASE / 'build' / 'document-center-ocr-linux'
 TESSERACT = BASE / 'tesseract-runtime'
@@ -37,7 +38,9 @@ def env_for_local_ocr() -> dict[str, str]:
 
 def attach_runtime() -> None:
     """Only the private child process adds the separate OCR wheel directory."""
-    if os.name == 'nt' and (PACKAGED / '.aibot-ready').is_file():
+    if (DESKTOP_DEPS / 'rapidocr' / 'models').is_dir():
+        sys.path.insert(0, str(DESKTOP_DEPS))
+    elif os.name == 'nt' and (PACKAGED / '.aibot-ready').is_file():
         sys.path.insert(0, str(PACKAGED))
     elif os.name != 'nt' and (PACKAGED / 'rapidocr' / 'models').is_dir():
         sys.path.insert(0, str(PACKAGED))
@@ -71,7 +74,7 @@ def configure_rapidocr_offline() -> None:
 
 def available() -> bool:
     marker = PACKAGED if os.name == 'nt' else DEVELOPMENT
-    if (marker / '.aibot-ready').is_file() or (os.name != 'nt' and (PACKAGED/'rapidocr'/'models').is_dir()):
+    if (marker / '.aibot-ready').is_file() or (DESKTOP_DEPS/'rapidocr'/'models').is_dir():
         return True
     return (os.name == 'nt' and (TESSERACT/'tesseract.exe').is_file()) or bool(shutil.which('tesseract'))
 

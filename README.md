@@ -43,7 +43,7 @@
 | macOS Apple Silicon / Intel | [桌面候选构建](https://github.com/ZhangLiang-cn/aibot-agent/actions/workflows/unified-desktop.yml) | 未签名、公证和实机验收前不称正式安装包 |
 | 本机网页 / Docker | [启动与数据备份说明](docs/DEPLOY-UNIFIED.md) | 仅本机回环部署，不对公网开放 |
 
-下文原 Windows 版本说明保留；原下载不是融合版。
+[逐项验收说明](docs/UNIFIED-ACCEPTANCE.md)。下文原 Windows 版本说明保留；原下载不是融合版。
 
 ## 项目定位
 

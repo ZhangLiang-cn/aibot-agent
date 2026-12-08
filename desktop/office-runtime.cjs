@@ -5,7 +5,7 @@ const {createInterface}=require('node:readline')
 const {setTimeout:delay}=require('node:timers/promises')
 const path=require('node:path')
 
-const BASE_ENV = new Set(['PATH','SYSTEMROOT','WINDIR','HOME','USERPROFILE','TEMP','TMP','TMPDIR','LOCALAPPDATA','APPDATA','LANG','LC_ALL','DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS','TESSDATA_PREFIX','PROGRAMFILES','PROGRAMFILES(X86)','COMSPEC'])
+const BASE_ENV = new Set(['PATH','SYSTEMROOT','WINDIR','HOME','USERPROFILE','TEMP','TMP','TMPDIR','LOCALAPPDATA','APPDATA','LANG','LC_ALL','DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS','TESSDATA_PREFIX','PROGRAMFILES','PROGRAMFILES(X86)','COMSPEC','AIBOT_OFFICE_ENTERPRISE_BASE','AIBOT_OFFICE_ENTERPRISE_MODEL'])
 
 function officeEnvironment(env,{token,dataDir,vault,root,nodeExecutable}) {
   const safe=Object.fromEntries(Object.entries(env).filter(([k])=>BASE_ENV.has(k.toUpperCase())))

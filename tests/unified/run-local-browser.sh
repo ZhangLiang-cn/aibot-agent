@@ -13,7 +13,6 @@ pids=()
 cleanup(){ (("${#pids[@]}" == 0)) || kill "${pids[@]}" 2>/dev/null || true; wait 2>/dev/null || true; rm -rf -- "$temp"; }
 trap cleanup EXIT
 token="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-export AIBOT_WORKSTATION_TEST_EVIDENCE=1
 (cd "$repo/office-workstation"; AIBOT_WS_DESKTOP=0 AIBOT_WS_DATA="$temp/office-data" AIBOT_WS_TOKEN="$token" exec "$office_python" -m app.launch) >"$temp/office.log" 2>&1 &
 pids+=($!)
 for i in {1..120}; do

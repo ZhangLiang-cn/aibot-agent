@@ -12,7 +12,7 @@ const report = [];
 async function check(name, f) {
   try { await f(); report.push({ name, status:'passed' }); }
   catch (error) { report.push({ name, status:'failed', error: String(error.message || error) }); }
-  console.log(report.at(-1).status, name);
+  console.log(report.at(-1).status, name, (report.at(-1).error||'').split('\n')[0]);
 }
 function pdf(text) {
   const stream = `BT /F1 18 Tf 30 750 Td (${text}) Tj ET\n`;
@@ -43,7 +43,7 @@ async function goOffice(page) {
     await page.goto(officeDirect);
     return page;
   }
-  await page.goto(base);
+  await page.goto(base,{waitUntil:'domcontentloaded',timeout:15000});
   await page.locator('[data-page="office"]').first().click();
   return page.frameLocator('iframe[title="办公工作台"]');
 }
@@ -61,14 +61,14 @@ async function goOffice(page) {
   const nav = page.getByRole('navigation',{name:'主导航'});
   try {
     if (!officeDirect) {
-      await check('Agent 首页',async()=>{await page.goto(base);await page.getByRole('textbox',{name:'消息内容'}).waitFor()});
+      await check('Agent 首页',async()=>{await page.goto(base,{waitUntil:'domcontentloaded',timeout:15000});await page.getByRole('textbox',{name:'消息内容'}).waitFor()});
       for(const [label,heading] of [
         ['任务管理','任务执行与定时任务'],['资料库','资料库'],['长期记忆','长期记忆'],
         ['专家中心','能力中心'],['技能中心','能力中心'],['连接器中心','能力中心'],
         ['应用商店','能力中心'],['系统设置','系统设置'],['模型中心','系统设置']
       ]) {
         await check('Agent 点击 '+label,async()=>{
-          await nav.locator('button[title="'+label+'"]').first().click();
+          await (label==='系统设置'?page.locator('.sidebar-bottom button[title="系统设置"]'):nav.locator('button[title="'+label+'"]')).first().click();
           await page.getByRole('heading',{name:heading,exact:true}).first().waitFor();
         });
       }
@@ -78,12 +78,16 @@ async function goOffice(page) {
         const title='融合验收-'+runId;
         await page.getByLabel('标题',{exact:true}).fill(title);
         await page.getByLabel('记忆内容',{exact:true}).fill('独立测试会话；勿用于正式业务。');
+        const saved=page.waitForResponse(r=>r.url().endsWith('/api/v1/memories')&&r.request().method()==='POST');
         await clickText(page,'保存记忆');
+        const response=await saved;
+        try{assert.ok(response.ok(),await response.text());} finally {if(!response.ok()) await page.goto(base,{waitUntil:'domcontentloaded',timeout:15000});}
         await page.getByRole('heading',{name:title,exact:true}).waitFor();
         await page.getByPlaceholder('搜索记忆').fill(title);
         await page.getByRole('heading',{name:title,exact:true}).waitFor();
       });
       await check('Agent 工作台能力菜单可切换',async()=>{
+        await page.goto(base,{waitUntil:'domcontentloaded',timeout:15000});
         await nav.locator('button[title="新对话"]').click();
         await clickText(page,'添加能力');
         const dialog=page.getByRole('dialog',{name:'添加能力'});
@@ -94,6 +98,7 @@ async function goOffice(page) {
         await clickText(dialog,'完成');
       });
       await check('Agent 本机操作默认需许可',async()=>{
+        await page.goto(base,{waitUntil:'domcontentloaded',timeout:15000});
         await clickText(page,'控制电脑');
         const setting=page.getByRole('checkbox',{name:'允许 AIBOT Agent 控制这台电脑'});
         await setting.waitFor();
@@ -103,12 +108,17 @@ async function goOffice(page) {
     }
     if (!officeDirect) {
       await check('Agent 草稿与已选资料交接到办公助手',async()=>{
+        await page.goto(base,{waitUntil:'domcontentloaded',timeout:15000});
         await nav.locator('button[title="新对话"]').click();
         await page.getByRole('textbox',{name:'消息内容'}).fill('草稿验收 '+runId);
         const name='跨引擎附件-'+runId+'.txt';
         // Seed only synthetic QA content through the normal Library API.
         const seeded=await ctx.request.post(base+'/api/v1/library',{multipart:{file:{name,mimeType:'text/plain',buffer:Buffer.from('合并验收附件')},origin:'input'}});
         assert.ok(seeded.ok(),await seeded.text());
+        await nav.locator('button[title="资料库"]').click();
+        await page.getByText(name,{exact:true}).first().waitFor();
+        await nav.locator('button[title="新对话"]').click();
+        await page.getByRole('textbox',{name:'消息内容'}).fill('草稿验收 '+runId);
         const attach=await page.getByRole('button',{name:'选择资料',exact:true}).count();
         if(attach) await clickText(page,'选择资料'); else await clickText(page,'添加资料');
         await page.getByLabel(name,{exact:true}).check();
@@ -117,8 +127,8 @@ async function goOffice(page) {
         const frame=page.frameLocator('iframe[title="办公工作台"]');
         const textbox=frame.getByRole('textbox',{name:'输入消息'});
         await textbox.waitFor();
-        assert.equal(await textbox.inputValue(),'草稿验收 '+runId);
         await frame.getByText(name,{exact:false}).first().waitFor({timeout:20000});
+        assert.equal(await textbox.inputValue(),'草稿验收 '+runId);
       });
     }
     let office;
@@ -131,7 +141,8 @@ async function goOffice(page) {
       await check('Office 点击 '+label,async()=>{
         const button=office.getByRole('button',{name:label,exact:true}).first();
         await button.click();
-        await office.getByText(label,{exact:true}).last().waitFor();
+        if(label==='对话助手') await office.getByRole('textbox',{name:'输入消息'}).waitFor();
+        else await office.getByRole('heading',{name:label,exact:true}).first().waitFor();
       });
     }
     await check('Office 引用技能可展开',async()=>{
