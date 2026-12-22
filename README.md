@@ -15,6 +15,11 @@
 
 </div>
 
+> [!IMPORTANT]
+> **项目状态：持续研发中（Development Preview）**
+>
+> AIBOT Agent 仍在逐步完善和迭代更新，当前公开版本并非最终全功能版本。部分功能、跨平台兼容性及性能优化仍在开发或等待验收；路线图中的规划不代表已经交付。请根据下方的版本状态选择已发布版本或研发候选版。
+
 ## 下载与部署 · Agent × WorkStation 融合候选版
 
 融合版在 Agent 内加入办公工作台，可从对话转交任务和附件，完成 PDF OCR、表格回填及文档交付，再把产物存回资料库。
@@ -29,7 +34,7 @@
 
 候选包需登录 GitHub 下载，本批产物于 2026 年 12 月 29 日到期。[查看构建和产物列表](https://github.com/ZhangLiang-cn/aibot-agent/actions/runs/48007049627) · [查看候选源码](https://github.com/ZhangLiang-cn/aibot-agent/tree/e60eb567896e5da7b7def1bf0588f289c7532570) · [验收记录](https://github.com/ZhangLiang-cn/aibot-agent/blob/e60eb567896e5da7b7def1bf0588f289c7532570/docs/UNIFIED-ACCEPTANCE.md)
 
-**现有正式版：** [Windows V0.7.1 安装包](https://github.com/ZhangLiang-cn/aibot-agent/releases/download/v0.7.1/AIBOT-Agent-Setup-0.7.1-x64.exe) · [发布说明](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1) · [问题反馈](https://github.com/ZhangLiang-cn/aibot-agent/issues)。下文介绍主分支现有版本；融合候选代码尚未合入主分支。
+**当前已发布版本：** [Windows V0.7.1 安装包](https://github.com/ZhangLiang-cn/aibot-agent/releases/download/v0.7.1/AIBOT-Agent-Setup-0.7.1-x64.exe) · [发布说明](https://github.com/ZhangLiang-cn/aibot-agent/releases/tag/v0.7.1) · [问题反馈](https://github.com/ZhangLiang-cn/aibot-agent/issues)。下文介绍主分支现有版本；融合候选代码尚未合入主分支。
 
 [全部开源作品](https://github.com/ZhangLiang-cn?tab=repositories) · [品牌官网](https://www.aibotcn.com) · [技术交流](mailto:578069230zl@gmail.com)
 
